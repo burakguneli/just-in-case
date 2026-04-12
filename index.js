@@ -16,6 +16,10 @@ var MOON_ANGULAR_VEL = 0.00036;
 // Camera state
 var zoom = 1.0;
 var targetZoom = 1.0;
+var camX = 0;
+var camY = 0;
+var targetCamX = 0;
+var targetCamY = 0;
 
 // Rocket state
 var rocketX, rocketY;
@@ -23,7 +27,7 @@ var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
 var fuel = 1000;
-var THRUST_POWER = 0.0065;
+var THRUST_POWER = 0.0055;
 
 // Trail
 var trail = [];
@@ -62,11 +66,11 @@ function setup() {
     background(0);
     textFont('monospace');
     
-    // Generate more stars over a much larger area for the zoomed-out camera
-    for (var i = 0; i < 1200; i++) {
+    // Generate an even larger starfield so the background isn't empty when panning to the moon
+    for (var i = 0; i < 1800; i++) {
         stars.push({
-            x: random(-width * 2, width * 3),
-            y: random(-height * 2, height * 3),
+            x: random(-width * 4, width * 5),
+            y: random(-height * 4, height * 5),
             r: random(0.5, 2.5),
             b: random(150, 255)
         });
@@ -86,6 +90,12 @@ function initBodies() {
     body[1].col = color(180, 180, 180);
     body[1].name = "Moon";
     
+    // Initialize camera center on Earth
+    camX = body[0].px;
+    camY = body[0].py;
+    targetCamX = camX;
+    targetCamY = camY;
+
     resetRocket();
 }
 
@@ -426,7 +436,7 @@ function drawRocket() {
     translate(rocketX, rocketY);
     rotate(rocketAngle + HALF_PI);
     
-    // If zoomed way out, scale the rocket up slightly so you can still see it
+    // Scale the rocket so we can see it during the massive zoom out
     var rScale = map(zoom, 1.0, 0.32, 1.0, 1.8);
     scale(rScale);
 
@@ -529,10 +539,17 @@ function drawHUD(info) {
     text("1x (orbital)", bx + bw * 0.47, by + 20);
     text("2x", bx + bw - 12, by + 20);
 
-    // Orbit status
+    // Orbit status + LUNAR SOI DETECTION
     textSize(11);
     var statusLabel, statusColor;
-    if (!info.isBound) {
+    var moonX = body[1] ? body[1].px : 0;
+    var moonY = body[1] ? body[1].py : 0;
+    var distToMoon = sqrt(pow(rocketX - moonX, 2) + pow(rocketY - moonY, 2));
+
+    if (distToMoon < 400) {
+        statusLabel = "LUNAR INFLUENCE";
+        statusColor = color(200, 150, 255); // Purple alert for moon
+    } else if (!info.isBound) {
         statusLabel = "ESCAPING EARTH";
         statusColor = color(255, 55, 55);
     } else if (info.periapsis > body[0].size / 2) {
@@ -719,27 +736,43 @@ function draw() {
 
     updateBodies();
 
-    // --- CAMERA LOGIC ---
+    // --- CAMERA LOGIC WITH DYNAMIC PANNING ---
     var earthRadius = body[0].size / 2;
     var distToEarth = sqrt(pow(rocketX - body[0].px, 2) + pow(rocketY - body[0].py, 2));
     
-    if (orbitAchieved) {
-        // Just like before: Once orbit is achieved, lock the zoom out so we can see the whole Earth-Moon system
-        targetZoom = 0.32; 
+    var moonX = body[1] ? body[1].px : 0;
+    var moonY = body[1] ? body[1].py : 0;
+    var distToMoon = sqrt(pow(rocketX - moonX, 2) + pow(rocketY - moonY, 2));
+    var MOON_SOI = 400; // Sphere of Influence radius
+    
+    if (distToMoon < MOON_SOI) {
+        // PAN TO SPACESHIP: When approaching the moon, center the camera on the ship
+        targetCamX = rocketX;
+        targetCamY = rocketY;
+        // Dynamically zoom in closer as we approach the surface
+        targetZoom = map(distToMoon, MOON_SOI, body[1].size / 2, 0.32, 1.2, true);
     } else {
-        // Make the gradual zoom happen MUCH faster. 
-        // It now fully zooms out by the time you reach just 300px above Earth (instead of 800px).
-        targetZoom = map(distToEarth, earthRadius, earthRadius + 300, 1.0, 0.32, true);
+        // DEFAULT TO EARTH: Lock camera to Earth's center
+        targetCamX = body[0].px;
+        targetCamY = body[0].py;
+        
+        if (orbitAchieved) {
+            targetZoom = 0.32; 
+        } else {
+            targetZoom = map(distToEarth, earthRadius, earthRadius + 300, 1.0, 0.32, true);
+        }
     }
 
-    // Increased lerp speed from 0.1 to 0.15 for an even snappier camera response
+    // Smoothly transition both the zoom level AND the camera position (panning)
     zoom = lerp(zoom, targetZoom, 0.13);
+    camX = lerp(camX, targetCamX, 0.08); // 0.08 gives a nice cinematic tracking pan
+    camY = lerp(camY, targetCamY, 0.08);
 
     if (isExploding) {
         push(); // Start camera view
         translate(width / 2, height / 2);
         scale(zoom);
-        translate(-width / 2, -height / 2);
+        translate(-camX, -camY); // Dynamic camera translation applied here!
 
         drawStars();
         drawOrbitGuides();
@@ -797,7 +830,7 @@ function draw() {
     push(); // Start camera view
     translate(width / 2, height / 2);
     scale(zoom);
-    translate(-width / 2, -height / 2);
+    translate(-camX, -camY); // Dynamic camera translation applied here!
 
     drawStars();
     drawOrbitGuides();
