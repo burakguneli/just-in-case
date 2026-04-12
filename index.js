@@ -1,6 +1,7 @@
 // ============================================================
 // ORBITAL MECHANICS SIMULATOR: PLAYABLE SCALE EDITION
 // An Astronaut's Guide to Life on Earth - Chris Hadfield
+// Giant Earth Edition - Dashed Trajectory Update
 // ============================================================
 
 var G = 0.5; 
@@ -10,7 +11,7 @@ var stars = [];
 
 // Moon orbital parameters 
 var moonAngle = 0;
-var MOON_ORBIT_R = 4000; 
+var MOON_ORBIT_R = 6000; 
 var MOON_ANGULAR_VEL = 0.00010; 
 var MOON_SOI = 1000; 
 
@@ -28,8 +29,8 @@ var rocketX, rocketY;
 var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
-var fuel = 8000; 
-var THRUST_POWER = 0.0246; 
+var fuel = 15000; 
+var THRUST_POWER = 0.02498; 
 var throttle = 1.0; 
 var currentStage = 0; // 0: SRB+Core, 1: Core Only, 2: ICPS/Orion
 var debrisList = []; 
@@ -41,6 +42,7 @@ var MAX_TRAIL = 1200;
 // Game state
 var orbitAchieved = false;
 var orbitTimer = 0;
+var postOrbitTimer = 0; 
 var currentAtmoDrag = 0; 
 var ORBIT_STABLE_FRAMES = 150;
 var hasLaunched = false;
@@ -74,10 +76,10 @@ function setup() {
     background(0);
     textFont('monospace');
     
-    for (var i = 0; i < 1800; i++) {
+    for (var i = 0; i < 2000; i++) {
         stars.push({
-            x: random(-width * 4, width * 5),
-            y: random(-height * 4, height * 5),
+            x: random(-width * 5, width * 6),
+            y: random(-height * 5, height * 6),
             r: random(0.5, 2.5),
             b: random(150, 255)
         });
@@ -88,7 +90,8 @@ function setup() {
 function initBodies() {
     body = [];
     
-    body[0] = new Planet(width / 2, height / 2, 800, 8000);
+    // GIANT EARTH: Radius 1000 (Size 2000). Mass adjusted to 50000 to keep surface gravity perfect.
+    body[0] = new Planet(width / 2, height / 2, 2000, 50000);
     body[0].col = color(50, 110, 200);
     body[0].name = "Earth";
     
@@ -102,16 +105,17 @@ function initBodies() {
 function resetRocket() {
     var earthRadius = body[0].size / 2;
     rocketX = body[0].px;
-    rocketY = body[0].py - earthRadius - 8; 
+    rocketY = body[0].py - earthRadius - 15; 
     rocketVX = 0;
     rocketVY = 0;
     rocketAngle = -Math.PI / 2;
-    fuel = 8000;
+    fuel = 15000;
     throttle = 1.0; 
     currentStage = 0;
     debrisList = [];
     orbitAchieved = false;
     orbitTimer = 0;
+    postOrbitTimer = 0;
     hasLaunched = false;
     isExploding = false;
     trail = [];
@@ -159,7 +163,7 @@ function applyAtmosphere() {
     var dx = rocketX - body[0].px;
     var dy = rocketY - body[0].py;
     var altitude = sqrt(dx * dx + dy * dy) - body[0].size / 2;
-    var ATMO_HEIGHT = 350; 
+    var ATMO_HEIGHT = 550; 
     
     if (altitude > 0 && altitude < ATMO_HEIGHT) {
         var drag = map(altitude, 0, ATMO_HEIGHT, 0.97, 1.0);
@@ -246,8 +250,6 @@ function getOrbitInfo() {
     var dx = rocketX - pBody.px;
     var dy = rocketY - pBody.py;
     var r = max(sqrt(dx * dx + dy * dy), 1);
-    
-    // Calibrated the altimeter to measure from the engine bells instead of the center of mass!
     var altitude = max((r - pBody.size / 2) - 7, 0); 
     
     var relVX = rocketVX - pBody.vx;
@@ -328,9 +330,9 @@ function drawOrbitGuides() {
     stroke(255, 255, 255, 12);
     
     var er = body[0].size / 2;
-    circle(body[0].px, body[0].py, (er + 400) * 2); 
-    circle(body[0].px, body[0].py, (er + 800) * 2); 
-    circle(body[0].px, body[0].py, (er + 1500) * 2); 
+    circle(body[0].px, body[0].py, (er + 500) * 2); 
+    circle(body[0].px, body[0].py, (er + 1000) * 2); 
+    circle(body[0].px, body[0].py, (er + 2500) * 2); 
     
     stroke(200, 150, 255, 15);
     circle(body[1].px, body[1].py, MOON_SOI * 2);
@@ -345,8 +347,8 @@ function drawEarth() {
     var ey = body[0].py;
     var er = body[0].size / 2;
 
-    for (var g = er + 350; g > er; g -= 10) {
-        fill(60, 140, 255, map(g, er, er + 350, 40, 0));
+    for (var g = er + 550; g > er; g -= 15) {
+        fill(60, 140, 255, map(g, er, er + 550, 40, 0));
         noStroke();
         circle(ex, ey, g * 2);
     }
@@ -355,11 +357,12 @@ function drawEarth() {
     fill(40, 100, 200);
     circle(ex, ey, body[0].size);
 
+    // Giant Continents
     fill(60, 140, 65);
-    ellipse(ex - 100, ey - 30, 150, 220); 
-    ellipse(ex + 90, ey - 70, 220, 120); 
-    ellipse(ex + 40, ey + 75, 90, 190); 
-    ellipse(ex + 150, ey + 20, 100, 70); 
+    ellipse(ex - 250, ey - 75, 375, 550); 
+    ellipse(ex + 225, ey - 175, 550, 300); 
+    ellipse(ex + 100, ey + 185, 225, 475); 
+    ellipse(ex + 375, ey + 50, 250, 175); 
 
     fill(255, 255, 255, 28);
     circle(ex, ey, body[0].size);
@@ -377,26 +380,20 @@ function drawEarth() {
     text("Earth", ex, ey + er + (tSize * 1.5));
     textAlign(LEFT, BASELINE);
     
-    // ==========================================
-    // TINY LAUNCHPAD
-    // ==========================================
     push();
-    var padY = ey - er; // Sits flush on the surface radius
+    var padY = ey - er; 
     
-    // Small concrete base
     fill(70, 75, 80);
     rect(ex - 20, padY - 2, 40, 4, 2, 2, 0, 0); 
     
-    // Tiny Umbilical Mast
     fill(140, 145, 150);
     rect(ex - 16, padY - 25, 3, 25);
     
-    // Retracting Swing Arms! Only visible while on the pad
     if (!hasLaunched) {
         stroke(160, 165, 170);
         strokeWeight(1.0 / zoom);
-        line(ex - 13, padY - 20, ex - 4, padY - 20); // Orion Arm
-        line(ex - 13, padY - 10, ex - 8, padY - 10); // Core Arm
+        line(ex - 13, padY - 20, ex - 4, padY - 20); 
+        line(ex - 13, padY - 10, ex - 8, padY - 10); 
     }
     noStroke();
     pop();
@@ -471,7 +468,10 @@ function drawTrajectory() {
     var moonPeriX = px, moonPeriY = py;
 
     push();
-    noStroke();
+    noFill();
+
+    var prevPx = px;
+    var prevPy = py;
 
     for (var i = 0; i < STEPS; i++) {
         simMoonAngle += MOON_ANGULAR_VEL * SIM_DT;
@@ -501,6 +501,7 @@ function drawTrajectory() {
         }
 
         if (hitPlanet) {
+            noStroke();
             fill(255, 80, 60, 220);
             circle(px, py, 7 / zoom);
             break;
@@ -518,15 +519,23 @@ function drawTrajectory() {
         var moonDist = sqrt(pow(simMoonX - px, 2) + pow(simMoonY - py, 2));
         if (moonDist < minMoonDist) { minMoonDist = moonDist; moonPeriX = px; moonPeriY = py; }
 
-        if (i % 3 === 0) {
+        // DRAW DASHED LINE: Draw for 4 physics steps, gap for 4 physics steps (Shorter Dashes!)
+        if (i % 8 < 4) {
             var t = i / STEPS;
             var mFactor = constrain(map(moonDist, MOON_SOI, body[1].size, 0, 1), 0, 1);
             var baseCol = lerpColor(color(200, 240, 255), color(60, 120, 255), t * 0.7);
             var finalCol = lerpColor(baseCol, color(200, 100, 255), mFactor);
-            fill(finalCol, map(t, 0, 1, 200, 0));
-            circle(px, py, map(t, 0, 1, 2.5 / zoom, 1.0 / zoom)); 
+            
+            stroke(red(finalCol), green(finalCol), blue(finalCol), map(t, 0, 1, 200, 0));
+            strokeWeight(map(t, 0, 1, 2.5 / zoom, 1.0 / zoom));
+            line(prevPx, prevPy, px, py);
         }
+        
+        prevPx = px;
+        prevPy = py;
     }
+    
+    noStroke(); // Clear stroke settings
     pop();
 
     var distPeFromRocket = sqrt(pow(earthPeriX - rocketX, 2) + pow(earthPeriY - rocketY, 2));
@@ -749,7 +758,7 @@ function drawHUD(info) {
         if (!info.isBound) {
             statusLabel = "ESCAPING EARTH";
             statusColor = color(255, 55, 55);
-        } else if (info.periapsis > body[0].size / 2 + 350) { 
+        } else if (info.periapsis > body[0].size / 2 + 560) { 
             statusLabel = "STABLE ORBIT";
             statusColor = color(0, 210, 90);
         } else {
@@ -761,7 +770,7 @@ function drawHUD(info) {
     fill(statusColor);
     text("Status: " + statusLabel, px + 12, py + 160);
 
-    var fuelFrac = fuel / 8000; 
+    var fuelFrac = fuel / 15000; 
     fill(155, 155, 155);
     text("Fuel:", px + 12, py + 179);
     fill(25, 25, 30);
@@ -894,7 +903,7 @@ function drawTutorial() {
     textStyle(ITALIC);
     text('This is a project I coded after getting inspired', width / 2, textY); textY += lineHeight;
     text("by the book 'An Astronaut's Guide to Life on Earth' by Chris Hadfield.", width / 2, textY); textY += lineHeight;
-    text("As he uses the 'just in case' phrase, I thought it would", width / 2, textY); textY += lineHeight;
+    text("As he uses the 'just in case' phrase a lot, I thought it would", width / 2, textY); textY += lineHeight;
     text("be nice to build a project which simulates the flight of a spacecraft", width / 2, textY); textY += lineHeight;
     text("if anyone needs it 'just in case'.", width / 2, textY); textY += lineHeight;
     textStyle(NORMAL);
@@ -1002,7 +1011,7 @@ function updateAndDrawExplosion() {
 
 // ---- Main Loop ----
 function draw() {
-    background(8, 8, 22, 38);
+    background(8, 8, 22, 160); 
     
     if (showTutorial) {
         push();
@@ -1025,7 +1034,8 @@ function draw() {
     var distToEarth = sqrt(pow(rocketX - body[0].px, 2) + pow(rocketY - body[0].py, 2));
     var altitude = distToEarth - earthRadius;
     var primaryIdx = getPrimaryBodyIdx();
-    var currentSysZoom = min(width, height) / (MOON_ORBIT_R * 2 + 600);
+    
+    var currentSysZoom = min(width, height) / (MOON_ORBIT_R * 2 + 1000);
     
     if (autoCamera) {
         if (primaryIdx === 1) {
@@ -1037,14 +1047,28 @@ function draw() {
             targetZoom = constrain(idealMoonZoom, currentSysZoom, 0.8);
         } else {
             if (orbitAchieved) {
-                targetCamX = body[0].px;
-                targetCamY = body[0].py;
-                targetZoom = currentSysZoom * 1.05; 
+                if (postOrbitTimer < 250) {
+                    var swoop = map(postOrbitTimer, 0, 45, 0, 1, true);
+                    
+                    var baseCamBlend = map(altitude, 300, 700, 0, 1.6, true);
+                    var baseCamX = lerp(rocketX, body[0].px, baseCamBlend);
+                    var baseCamY = lerp(rocketY, body[0].py, baseCamBlend);
+                    var baseZoom = map(altitude, 0, 700, 2, currentSysZoom, true);
+                    
+                    targetCamX = lerp(baseCamX, rocketX, swoop);
+                    targetCamY = lerp(baseCamY, rocketY, swoop);
+                    targetZoom = lerp(baseZoom, 1.2, swoop); 
+                } else {
+                    var zoomOut = map(postOrbitTimer, 140, 300, 0, 1, true);
+                    targetCamX = lerp(rocketX, body[0].px, zoomOut);
+                    targetCamY = lerp(rocketY, body[0].py, zoomOut);
+                    targetZoom = lerp(1.2, currentSysZoom * 1.05, zoomOut);
+                }
             } else {
-                var camBlend = map(altitude, 0, 400, 0, 1, true); 
+                var camBlend = map(altitude, 435, 750, 0, 1, true); 
                 targetCamX = lerp(rocketX, body[0].px, camBlend);
                 targetCamY = lerp(rocketY, body[0].py, camBlend);
-                targetZoom = map(altitude, 0, 400, 2.0, currentSysZoom, true);
+                targetZoom = map(altitude, 0, 750, 2.0, currentSysZoom, true);
             }
         }
         zoom = lerp(zoom, targetZoom, 0.05);
@@ -1071,7 +1095,7 @@ function draw() {
 
     if (!hasLaunched) {
         rocketX = body[0].px;
-        rocketY = body[0].py - earthRadius - 8;
+        rocketY = body[0].py - earthRadius - 15;
         rocketVX = 0;
         rocketVY = 0;
     } else {
@@ -1088,7 +1112,7 @@ function draw() {
     var info = getOrbitInfo();
 
     if (!orbitAchieved) {
-        var safeOrbit = info.isBound && info.periapsis > earthRadius + 355;
+        var safeOrbit = info.isBound && info.periapsis > earthRadius + 560;
 
         if (hasLaunched && safeOrbit) {
             orbitTimer++;
@@ -1098,11 +1122,13 @@ function draw() {
         
         if (orbitTimer >= ORBIT_STABLE_FRAMES) {
             orbitAchieved = true;
-            if (currentStage === 0) {
-                triggerStaging();
-            }
         }
-    } 
+    } else {
+        postOrbitTimer++;
+        if (currentStage === 0 && postOrbitTimer > 100) {
+            triggerStaging();
+        }
+    }
     
     if (hasLaunched) {
         for (var i = 0; i < body.length; i++) {
@@ -1142,8 +1168,8 @@ function draw() {
         }
         
         var alt = sqrt(pow(d.x - body[0].px, 2) + pow(d.y - body[0].py, 2)) - body[0].size / 2;
-        if (alt > 0 && alt < 350) {
-            var drag = map(alt, 0, 350, 0.97, 1.0);
+        if (alt > 0 && alt < 550) {
+            var drag = map(alt, 0, 550, 0.97, 1.0);
             d.vx *= drag;
             d.vy *= drag;
         }
