@@ -1,6 +1,6 @@
 // ============================================================
-// ORBITAL MECHANICS SIMULATOR: "KSP SCALE" EDITION
-// Lunar Orbit Camera Update
+// ORBITAL MECHANICS SIMULATOR: PLAYABLE SCALE EDITION
+// An Astronaut's Guide to Life on Earth - Chris Hadfield
 // ============================================================
 
 var G = 0.5; 
@@ -21,6 +21,7 @@ var camX = 0;
 var camY = 0;
 var targetCamX = 0;
 var targetCamY = 0;
+var autoCamera = true; 
 
 // Rocket & Staging state
 var rocketX, rocketY;
@@ -49,6 +50,9 @@ var isExploding = false;
 var explosionX = 0, explosionY = 0;
 var explosionParticles = [];
 var explosionFrame = 0;
+
+// Tutorial State
+var showTutorial = true;
 
 // ---- Planet Constructor ----
 function Planet(x, y, size, mass) {
@@ -113,7 +117,7 @@ function resetRocket() {
     trail = [];
     moonAngle = -Math.PI / 4; 
     
-    // Snap camera directly to the ship on reset/start
+    autoCamera = true;
     camX = rocketX;
     camY = rocketY;
     targetCamX = rocketX;
@@ -124,6 +128,8 @@ function resetRocket() {
 
 // ---- Physics ----
 function updateBodies() {
+    if (showTutorial) return; 
+
     moonAngle += MOON_ANGULAR_VEL * dt;
     if (body.length > 1) {
         var nx = body[0].px + cos(moonAngle) * MOON_ORBIT_R;
@@ -166,6 +172,8 @@ function applyAtmosphere() {
 }
 
 function handleControls() {
+    if (showTutorial) return; 
+
     if (keyIsDown(LEFT_ARROW))  rocketAngle -= 0.015;
     if (keyIsDown(RIGHT_ARROW)) rocketAngle += 0.015;
     
@@ -238,7 +246,9 @@ function getOrbitInfo() {
     var dx = rocketX - pBody.px;
     var dy = rocketY - pBody.py;
     var r = max(sqrt(dx * dx + dy * dy), 1);
-    var altitude = r - pBody.size / 2;
+    
+    // Calibrated the altimeter to measure from the engine bells instead of the center of mass!
+    var altitude = max((r - pBody.size / 2) - 7, 0); 
     
     var relVX = rocketVX - pBody.vx;
     var relVY = rocketVY - pBody.vy;
@@ -262,6 +272,43 @@ function getOrbitInfo() {
     }
 
     return { primary: pIdx, pName: pBody.name, r, altitude, v, vCircular, speedRatio, isBound, hasAngularMomentum, periapsis };
+}
+
+// ---- Free Camera Mouse Events ----
+function mouseWheel(e) {
+    if (showTutorial) return;
+    autoCamera = false; 
+    
+    var mx = mouseX - width / 2;
+    var my = mouseY - height / 2;
+    var worldX = mx / zoom + camX;
+    var worldY = my / zoom + camY;
+    
+    if (e.delta > 0) {
+        zoom *= 0.9; 
+    } else {
+        zoom *= 1.1; 
+    }
+    
+    zoom = constrain(zoom, 0.015, 10.0);
+    targetZoom = zoom; 
+    
+    camX = worldX - mx / zoom;
+    camY = worldY - my / zoom;
+    targetCamX = camX;
+    targetCamY = camY;
+    
+    return false; 
+}
+
+function mouseDragged() {
+    if (showTutorial) return;
+    autoCamera = false; 
+    
+    camX -= movedX / zoom;
+    camY -= movedY / zoom;
+    targetCamX = camX;
+    targetCamY = camY;
 }
 
 // ---- Drawing ----
@@ -327,8 +374,32 @@ function drawEarth() {
     var tSize = constrain(12 / zoom, 12, 1000);
     textSize(tSize); 
     textAlign(CENTER, BASELINE);
-    text("Kerbin", ex, ey + er + (tSize * 1.5));
+    text("Earth", ex, ey + er + (tSize * 1.5));
     textAlign(LEFT, BASELINE);
+    
+    // ==========================================
+    // TINY LAUNCHPAD
+    // ==========================================
+    push();
+    var padY = ey - er; // Sits flush on the surface radius
+    
+    // Small concrete base
+    fill(70, 75, 80);
+    rect(ex - 20, padY - 2, 40, 4, 2, 2, 0, 0); 
+    
+    // Tiny Umbilical Mast
+    fill(140, 145, 150);
+    rect(ex - 16, padY - 25, 3, 25);
+    
+    // Retracting Swing Arms! Only visible while on the pad
+    if (!hasLaunched) {
+        stroke(160, 165, 170);
+        strokeWeight(1.0 / zoom);
+        line(ex - 13, padY - 20, ex - 4, padY - 20); // Orion Arm
+        line(ex - 13, padY - 10, ex - 8, padY - 10); // Core Arm
+    }
+    noStroke();
+    pop();
 }
 
 function drawMoon() {
@@ -353,7 +424,7 @@ function drawMoon() {
     var tSize = constrain(12 / zoom, 12, 1000);
     textSize(tSize);
     textAlign(CENTER, BASELINE);
-    text("The Mun", mx, my + mr + (tSize * 1.5));
+    text("Moon", mx, my + mr + (tSize * 1.5));
     textAlign(LEFT, BASELINE);
 }
 
@@ -447,7 +518,7 @@ function drawTrajectory() {
         var moonDist = sqrt(pow(simMoonX - px, 2) + pow(simMoonY - py, 2));
         if (moonDist < minMoonDist) { minMoonDist = moonDist; moonPeriX = px; moonPeriY = py; }
 
-        if (i % 8 === 0) {
+        if (i % 3 === 0) {
             var t = i / STEPS;
             var mFactor = constrain(map(moonDist, MOON_SOI, body[1].size, 0, 1), 0, 1);
             var baseCol = lerpColor(color(200, 240, 255), color(60, 120, 255), t * 0.7);
@@ -468,7 +539,7 @@ function drawTrajectory() {
     }
 
     if (minMoonDist < MOON_SOI && minMoonDist > moonR) {
-        drawOrbitMarker(moonPeriX, moonPeriY, "Mun Pe", minMoonDist - moonR, color(200, 150, 255));
+        drawOrbitMarker(moonPeriX, moonPeriY, "Lunar Pe", minMoonDist - moonR, color(200, 150, 255));
     }
 }
 
@@ -521,8 +592,8 @@ function triggerDebrisImpact(x, y, hitBody) {
 }
 
 function drawRocket(currentSysZoom) {
-    var thrustFwd  = keyIsDown(UP_ARROW) && throttle > 0 && fuel > 0;
-    var thrustBack = keyIsDown(DOWN_ARROW) && fuel > 0;
+    var thrustFwd  = keyIsDown(UP_ARROW) && throttle > 0 && fuel > 0 && !showTutorial;
+    var thrustBack = keyIsDown(DOWN_ARROW) && fuel > 0 && !showTutorial;
 
     push();
     translate(rocketX, rocketY);
@@ -615,10 +686,10 @@ function drawHUD(info) {
 
     textSize(11);
     fill(70, 240, 110);
-    text("ORBITAL MECHANICS: KSP SCALE", px + 12, py + 22);
+    text("ORBITAL MECHANICS: MISSION CONTROL", px + 12, py + 22);
     fill(120, 120, 130);
     textSize(10);
-    text("Dynamic Responsive Camera Edition", px + 12, py + 37);
+    text("Artemis Lunar Transfer Protocol", px + 12, py + 37);
 
     stroke(50, 50, 60);
     strokeWeight(1);
@@ -668,7 +739,7 @@ function drawHUD(info) {
             statusLabel = "LUNAR FLYBY / ESCAPING";
             statusColor = color(255, 150, 50);
         } else if (info.periapsis > body[1].size / 2) {
-            statusLabel = "ORBITING THE MUN";
+            statusLabel = "ORBITING THE MOON";
             statusColor = color(200, 100, 255);
         } else {
             statusLabel = "LUNAR COLLISION COURSE";
@@ -676,7 +747,7 @@ function drawHUD(info) {
         }
     } else { 
         if (!info.isBound) {
-            statusLabel = "ESCAPING KERBIN";
+            statusLabel = "ESCAPING EARTH";
             statusColor = color(255, 55, 55);
         } else if (info.periapsis > body[0].size / 2 + 350) { 
             statusLabel = "STABLE ORBIT";
@@ -707,37 +778,131 @@ function drawHUD(info) {
     fill(dragColor);
     rect(bx + 38, py + 189, (bw - 38) * currentAtmoDrag, 10, 3);
 
-    // -- Controls panel --
-    var cx = 15, cy = height - 105;
+    // -- CHRIS HADFIELD DYNAMIC QUOTES --
+    var quote = "";
+    if (!hasLaunched) {
+        quote = "\"To get to space, you have to be willing to\nride a controlled explosion.\"";
+    } else if (currentAtmoDrag > 0) {
+        quote = "\"There is no problem so bad that you can't\nmake it worse.\"";
+    } else if (info.primary === 1) {
+        quote = "\"A successful mission is a series of\nsuccessful small decisions.\"";
+    } else if (orbitAchieved) {
+        quote = "\"Orbit isn't flying; it's falling fast\nenough to miss the ground.\"";
+    } else {
+        quote = "\"Sweat the small stuff.\"\n— Chris Hadfield";
+    }
+
+    var cx = 15, cy = height - 145; 
     fill(0, 0, 0, 150);
     noStroke();
-    rect(cx, cy, 330, 90, 8);
+    rect(cx, cy, 395, 130, 8); 
     fill(140, 140, 140);
     textSize(11);
+    
     text("\u2190 \u2192 Rotate        \u2191 HOLD TO BURN MAIN", cx + 12, cy + 20);
     text("SHIFT/CTRL Set Power   \u2193 Retrograde RCS", cx + 12, cy + 36);
-    text("SPACEBAR to Manually Stage (Detach Parts)", cx + 12, cy + 52);
-    fill(90, 190, 255, 200);
-    textSize(10);
-    text("Stage 0: Boosters | Stage 1: Core | Stage 2: ICPS", cx + 12, cy + 71);
-    text("SRBs auto-stage upon stable orbit completion.", cx + 12, cy + 84);
+    text("SPACEBAR Manually Detach Stages", cx + 12, cy + 52);
+    
+    fill(255, 200, 50);
+    text("SCROLL to Zoom  |  DRAG to Pan  |  [C] Auto-Camera", cx + 12, cy + 68);
+    
+    fill(200, 200, 220, 200);
+    textStyle(ITALIC);
+    text(quote, cx + 12, cy + 96);
+    textStyle(NORMAL);
 
-    if (!hasLaunched) {
-        fill(255, 230, 80, map(sin(frameCount * 0.06), -1, 1, 160, 255));
-        textSize(15);
+    if (orbitAchieved && info.primary === 0) {
+        fill(0, 0, 0, 160);
+        noStroke();
+        rect(width / 2 - 280, 12, 560, 50, 8);
         textAlign(CENTER, BASELINE);
-        text("Ready for launch. Hold \u2191 to ignite!", width / 2, height / 2 + 120);
+        fill(0, 245, 140, 220);
+        textSize(16);
+        text("\u2713 ORBIT ACHIEVED  \u2014  Awaiting Lunar Transfer Burn.", width / 2, 45);
         textAlign(LEFT, BASELINE);
     }
-
-    if (hasLaunched && !orbitAchieved && orbitTimer > 30) {
-        fill(255, 220, 50, map(sin(frameCount * 0.1), -1, 1, 100, 220));
+    
+    if (!autoCamera) {
+        fill(0, 0, 0, 160);
+        noStroke();
+        rect(width / 2 - 150, height - 60, 300, 40, 8);
+        textAlign(CENTER, BASELINE);
+        fill(255, 150, 50, 220);
         textSize(14);
-        textAlign(CENTER, BASELINE);
-        text("Pushing to orbit... keep burning horizontal!", width / 2, 50);
+        text("FREE CAM  \u2014  Press [C] to Reset", width / 2, height - 35);
         textAlign(LEFT, BASELINE);
     }
+    
+    pop();
+}
 
+function drawTutorial() {
+    push();
+    fill(0, 0, 0, 220);
+    rect(0, 0, width, height);
+
+    var w = min(720, width - 40); 
+    var h = 630; 
+    var x = width / 2 - w / 2;
+    var y = height / 2 - h / 2;
+
+    fill(15, 15, 20, 240);
+    stroke(80, 160, 255, 100);
+    strokeWeight(2);
+    rect(x, y, w, h, 12);
+
+    noStroke();
+    textAlign(CENTER, BASELINE);
+    
+    fill(255);
+    textFont('monospace');
+    textSize(24);
+    text("MISSION BRIEFING", width / 2, y + 50);
+    
+    fill(100, 200, 255);
+    textSize(14);
+    text("Inspired by 'An Astronaut's Guide to Life on Earth'", width / 2, y + 75);
+
+    textAlign(LEFT, BASELINE);
+    fill(200);
+    textSize(14);
+    var padding = 50;
+    var textY = y + 130; 
+    var lineHeight = 24; 
+
+    text("Welcome, Commander. Your objective is to achieve a stable orbit", x + padding, textY); textY += lineHeight;
+    text("around Earth and successfully transfer to a Lunar Orbit.", x + padding, textY); textY += lineHeight * 1.5;
+
+    fill(255, 200, 50);
+    text("THE 'SOUP-O-SPHERE':", x + padding, textY); textY += lineHeight;
+    fill(180);
+    text("Earth's lower atmosphere is incredibly thick. If you pitch right", x + padding, textY); textY += lineHeight;
+    text("too early, aerodynamic drag will destroy your velocity. Launch", x + padding, textY); textY += lineHeight;
+    text("straight up to clear the thick air, then begin your 'Gravity Turn'.", x + padding, textY); textY += lineHeight * 1.5;
+
+    fill(100, 200, 255);
+    text("FLIGHT CONTROLS:", x + padding, textY); textY += lineHeight;
+    fill(180);
+    text("[UP ARROW]   Hold to fire Main Engines", x + padding, textY); textY += lineHeight;
+    text("[LEFT/RIGHT] Rotate Spacecraft", x + padding, textY); textY += lineHeight;
+    text("[DOWN ARROW] Fire weak Retrograde RCS thrusters", x + padding, textY); textY += lineHeight;
+    text("[SHIFT/CTRL] Adjust Engine Power (Throttle)", x + padding, textY); textY += lineHeight;
+    text("[SPACEBAR]   Manually detach exhausted rocket stages", x + padding, textY); textY += lineHeight * 1.5;
+
+    textAlign(CENTER, BASELINE);
+    fill(200, 200, 220);
+    textStyle(ITALIC);
+    text('This is a project I coded after getting inspired', width / 2, textY); textY += lineHeight;
+    text("by the book 'An Astronaut's Guide to Life on Earth' by Chris Hadfield.", width / 2, textY); textY += lineHeight;
+    text("As he uses the 'just in case' phrase, I thought it would", width / 2, textY); textY += lineHeight;
+    text("be nice to build a project which simulates the flight of a spacecraft", width / 2, textY); textY += lineHeight;
+    text("if anyone needs it 'just in case'.", width / 2, textY); textY += lineHeight;
+    textStyle(NORMAL);
+
+    var blink = map(sin(frameCount * 0.1), -1, 1, 100, 255);
+    fill(80, 255, 120, blink);
+    textSize(18);
+    text("PRESS [ENTER] TO BEGIN MISSION", width / 2, y + h - 35);
     pop();
 }
 
@@ -838,6 +1003,21 @@ function updateAndDrawExplosion() {
 // ---- Main Loop ----
 function draw() {
     background(8, 8, 22, 38);
+    
+    if (showTutorial) {
+        push();
+        translate(width / 2, height / 2);
+        scale(zoom);
+        translate(-camX, -camY); 
+        drawStars();
+        drawOrbitGuides();
+        drawEarth();
+        drawMoon();
+        drawRocket(1.0);
+        pop();
+        drawTutorial();
+        return; 
+    }
 
     updateBodies();
 
@@ -845,42 +1025,32 @@ function draw() {
     var distToEarth = sqrt(pow(rocketX - body[0].px, 2) + pow(rocketY - body[0].py, 2));
     var altitude = distToEarth - earthRadius;
     var primaryIdx = getPrimaryBodyIdx();
-    
-    // Dynamically calculate the perfect zoom to fit your exact screen width/height
     var currentSysZoom = min(width, height) / (MOON_ORBIT_R * 2 + 600);
     
-    if (primaryIdx === 1) {
-        // --- NEW MOON SOI CAMERA LOGIC ---
-        // Focus purely on the Moon to give a stable frame of reference for orbiting
-        targetCamX = body[1].px;
-        targetCamY = body[1].py;
-        
-        var distToMoon = sqrt(pow(rocketX - body[1].px, 2) + pow(rocketY - body[1].py, 2));
-        
-        // Calculate a zoom level that keeps both the Moon and the Rocket on screen + 250px padding
-        var idealMoonZoom = min(width, height) / ((distToMoon + 250) * 2);
-        
-        // Cap the max zoom at 0.8x. This prevents the camera from zooming in too tight 
-        // on the ship so you always see your purple trajectory line clearly!
-        targetZoom = constrain(idealMoonZoom, currentSysZoom, 0.8);
-
-    } else {
-        if (orbitAchieved) {
-            targetCamX = body[0].px;
-            targetCamY = body[0].py;
-            targetZoom = currentSysZoom * 1.05; 
-        } else {
-            var camBlend = map(altitude, 0, 400, 0, 1, true); 
-            targetCamX = lerp(rocketX, body[0].px, camBlend);
-            targetCamY = lerp(rocketY, body[0].py, camBlend);
+    if (autoCamera) {
+        if (primaryIdx === 1) {
+            targetCamX = body[1].px;
+            targetCamY = body[1].py;
             
-            targetZoom = map(altitude, 0, 400, 2.0, currentSysZoom, true);
+            var distToMoon = sqrt(pow(rocketX - body[1].px, 2) + pow(rocketY - body[1].py, 2));
+            var idealMoonZoom = min(width, height) / ((distToMoon + 250) * 2);
+            targetZoom = constrain(idealMoonZoom, currentSysZoom, 0.8);
+        } else {
+            if (orbitAchieved) {
+                targetCamX = body[0].px;
+                targetCamY = body[0].py;
+                targetZoom = currentSysZoom * 1.05; 
+            } else {
+                var camBlend = map(altitude, 0, 400, 0, 1, true); 
+                targetCamX = lerp(rocketX, body[0].px, camBlend);
+                targetCamY = lerp(rocketY, body[0].py, camBlend);
+                targetZoom = map(altitude, 0, 400, 2.0, currentSysZoom, true);
+            }
         }
-    }
-
-    zoom = lerp(zoom, targetZoom, 0.05);
-    camX = lerp(camX, targetCamX, 0.08); 
-    camY = lerp(camY, targetCamY, 0.08);
+        zoom = lerp(zoom, targetZoom, 0.05);
+        camX = lerp(camX, targetCamX, 0.08); 
+        camY = lerp(camY, targetCamY, 0.08);
+    } 
 
     if (isExploding) {
         push(); 
@@ -1027,8 +1197,15 @@ function draw() {
 }
 
 function keyPressed() {
-    if (key === 'r' || key === 'R') resetRocket();
-    if (key === ' ') triggerStaging();
+    if (showTutorial && keyCode === ENTER) {
+        showTutorial = false;
+        return;
+    }
+    if (!showTutorial) {
+        if (key === 'r' || key === 'R') resetRocket();
+        if (key === ' ') triggerStaging();
+        if (key === 'c' || key === 'C') autoCamera = true; 
+    }
 }
 
 function windowResized() {
