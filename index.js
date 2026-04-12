@@ -1,6 +1,6 @@
 // ============================================================
 // ORBITAL MECHANICS SIMULATOR: "KSP SCALE" EDITION
-// Dynamic Launch Tracking Camera Update
+// Lunar Orbit Camera Update
 // ============================================================
 
 var G = 0.5; 
@@ -10,13 +10,13 @@ var stars = [];
 
 // Moon orbital parameters 
 var moonAngle = 0;
-var MOON_ORBIT_R = 3500; 
+var MOON_ORBIT_R = 4000; 
 var MOON_ANGULAR_VEL = 0.00010; 
 var MOON_SOI = 1000; 
 
 // Camera state
-var zoom = 2.0;
-var targetZoom = 2.0;
+var zoom = 1.0;
+var targetZoom = 1.0;
 var camX = 0;
 var camY = 0;
 var targetCamX = 0;
@@ -27,7 +27,7 @@ var rocketX, rocketY;
 var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
-var fuel = 6000; 
+var fuel = 8000; 
 var THRUST_POWER = 0.0246; 
 var throttle = 1.0; 
 var currentStage = 0; // 0: SRB+Core, 1: Core Only, 2: ICPS/Orion
@@ -327,7 +327,7 @@ function drawEarth() {
     var tSize = constrain(12 / zoom, 12, 1000);
     textSize(tSize); 
     textAlign(CENTER, BASELINE);
-    text("Earth", ex, ey + er + (tSize * 1.5));
+    text("Kerbin", ex, ey + er + (tSize * 1.5));
     textAlign(LEFT, BASELINE);
 }
 
@@ -353,7 +353,7 @@ function drawMoon() {
     var tSize = constrain(12 / zoom, 12, 1000);
     textSize(tSize);
     textAlign(CENTER, BASELINE);
-    text("Moon", mx, my + mr + (tSize * 1.5));
+    text("The Mun", mx, my + mr + (tSize * 1.5));
     textAlign(LEFT, BASELINE);
 }
 
@@ -528,8 +528,6 @@ function drawRocket(currentSysZoom) {
     translate(rocketX, rocketY);
     rotate(rocketAngle + HALF_PI);
     
-    // Dynamically scale the rendering of the rocket based on the zoom
-    // When zoomed in (zoom ~ 2.0), scale is 1.0. When zoomed out, scale is larger so we don't lose it.
     var rScale = map(zoom, 2.0, currentSysZoom, 1.0, 2.5, true); 
     scale(rScale);
 
@@ -620,7 +618,7 @@ function drawHUD(info) {
     text("ORBITAL MECHANICS: KSP SCALE", px + 12, py + 22);
     fill(120, 120, 130);
     textSize(10);
-    text("Dynamic Launch Camera Edition", px + 12, py + 37);
+    text("Dynamic Responsive Camera Edition", px + 12, py + 37);
 
     stroke(50, 50, 60);
     strokeWeight(1);
@@ -678,7 +676,7 @@ function drawHUD(info) {
         }
     } else { 
         if (!info.isBound) {
-            statusLabel = "ESCAPING EARTH";
+            statusLabel = "ESCAPING KERBIN";
             statusColor = color(255, 55, 55);
         } else if (info.periapsis > body[0].size / 2 + 350) { 
             statusLabel = "STABLE ORBIT";
@@ -852,22 +850,30 @@ function draw() {
     var currentSysZoom = min(width, height) / (MOON_ORBIT_R * 2 + 600);
     
     if (primaryIdx === 1) {
-        targetCamX = rocketX;
-        targetCamY = rocketY;
+        // --- NEW MOON SOI CAMERA LOGIC ---
+        // Focus purely on the Moon to give a stable frame of reference for orbiting
+        targetCamX = body[1].px;
+        targetCamY = body[1].py;
+        
         var distToMoon = sqrt(pow(rocketX - body[1].px, 2) + pow(rocketY - body[1].py, 2));
-        targetZoom = map(distToMoon, MOON_SOI, body[1].size / 2, currentSysZoom, 2.0, true);
+        
+        // Calculate a zoom level that keeps both the Moon and the Rocket on screen + 250px padding
+        var idealMoonZoom = min(width, height) / ((distToMoon + 250) * 2);
+        
+        // Cap the max zoom at 0.8x. This prevents the camera from zooming in too tight 
+        // on the ship so you always see your purple trajectory line clearly!
+        targetZoom = constrain(idealMoonZoom, currentSysZoom, 0.8);
+
     } else {
         if (orbitAchieved) {
             targetCamX = body[0].px;
             targetCamY = body[0].py;
             targetZoom = currentSysZoom * 1.05; 
         } else {
-            // NEW CAMERA LOGIC: Start centered on rocket, smoothly pan to Earth center as you ascend!
             var camBlend = map(altitude, 0, 400, 0, 1, true); 
             targetCamX = lerp(rocketX, body[0].px, camBlend);
             targetCamY = lerp(rocketY, body[0].py, camBlend);
             
-            // Start zoomed at 2.0x, pull out extremely fast over the first 400km
             targetZoom = map(altitude, 0, 400, 2.0, currentSysZoom, true);
         }
     }
