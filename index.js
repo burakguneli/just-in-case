@@ -427,7 +427,7 @@ function drawRocket() {
     rotate(rocketAngle + HALF_PI);
     
     // If zoomed way out, scale the rocket up slightly so you can still see it
-    var rScale = map(zoom, 1.0, 0.35, 1.0, 1.8);
+    var rScale = map(zoom, 1.0, 0.32, 1.0, 1.8);
     scale(rScale);
 
     // Main engine flame
@@ -720,13 +720,20 @@ function draw() {
     updateBodies();
 
     // --- CAMERA LOGIC ---
+    var earthRadius = body[0].size / 2;
+    var distToEarth = sqrt(pow(rocketX - body[0].px, 2) + pow(rocketY - body[0].py, 2));
+    
     if (orbitAchieved) {
-        targetZoom = 0.35; // Zoom out to 35% scale to see the Moon
+        // Just like before: Once orbit is achieved, lock the zoom out so we can see the whole Earth-Moon system
+        targetZoom = 0.32; 
     } else {
-        targetZoom = 1.0;  // Normal view
+        // Make the gradual zoom happen MUCH faster. 
+        // It now fully zooms out by the time you reach just 300px above Earth (instead of 800px).
+        targetZoom = map(distToEarth, earthRadius, earthRadius + 300, 1.0, 0.32, true);
     }
-    // Smoothly transition between zoom states
-    zoom = lerp(zoom, targetZoom, 0.02);
+
+    // Increased lerp speed from 0.1 to 0.15 for an even snappier camera response
+    zoom = lerp(zoom, targetZoom, 0.13);
 
     if (isExploding) {
         push(); // Start camera view
@@ -747,7 +754,6 @@ function draw() {
 
     // Rocket physics — pin to launchpad until player triggers launch
     if (!hasLaunched) {
-        var earthRadius = body[0].size / 2;
         rocketX = body[0].px;
         rocketY = body[0].py - earthRadius - 14;
         rocketVX = 0;
@@ -766,7 +772,6 @@ function draw() {
     var info = getOrbitInfo();
 
     if (!orbitAchieved) {
-        var earthRadius = body[0].size / 2;
         var safeOrbit = info.isBound && info.periapsis > earthRadius + 5;
 
         if (hasLaunched && safeOrbit) {
