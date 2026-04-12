@@ -30,7 +30,8 @@ var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
 var fuel = 15000; 
-var THRUST_POWER = 0.02498; 
+// var THRUST_POWER = 0.02498; 
+var THRUST_POWER = 0.03;    
 var throttle = 1.0; 
 var currentStage = 0; // 0: SRB+Core, 1: Core Only, 2: ICPS/Orion
 var debrisList = []; 
@@ -468,10 +469,7 @@ function drawTrajectory() {
     var moonPeriX = px, moonPeriY = py;
 
     push();
-    noFill();
-
-    var prevPx = px;
-    var prevPy = py;
+    noStroke(); // Ensure we are drawing dots with fill, no lines
 
     for (var i = 0; i < STEPS; i++) {
         simMoonAngle += MOON_ANGULAR_VEL * SIM_DT;
@@ -501,7 +499,6 @@ function drawTrajectory() {
         }
 
         if (hitPlanet) {
-            noStroke();
             fill(255, 80, 60, 220);
             circle(px, py, 7 / zoom);
             break;
@@ -519,23 +516,18 @@ function drawTrajectory() {
         var moonDist = sqrt(pow(simMoonX - px, 2) + pow(simMoonY - py, 2));
         if (moonDist < minMoonDist) { minMoonDist = moonDist; moonPeriX = px; moonPeriY = py; }
 
-        // DRAW DASHED LINE: Draw for 4 physics steps, gap for 4 physics steps (Shorter Dashes!)
-        if (i % 8 < 4) {
+        // DRAW DOTS: Draw a circle every 4 physics steps to form a dense dotted line
+        if (i % 4 === 0) {
             var t = i / STEPS;
             var mFactor = constrain(map(moonDist, MOON_SOI, body[1].size, 0, 1), 0, 1);
             var baseCol = lerpColor(color(200, 240, 255), color(60, 120, 255), t * 0.7);
             var finalCol = lerpColor(baseCol, color(200, 100, 255), mFactor);
             
-            stroke(red(finalCol), green(finalCol), blue(finalCol), map(t, 0, 1, 200, 0));
-            strokeWeight(map(t, 0, 1, 2.5 / zoom, 1.0 / zoom));
-            line(prevPx, prevPy, px, py);
+            fill(red(finalCol), green(finalCol), blue(finalCol), map(t, 0, 1, 200, 0));
+            circle(px, py, map(t, 0, 1, 3.0 / zoom, 1.0 / zoom)); 
         }
-        
-        prevPx = px;
-        prevPy = py;
     }
     
-    noStroke(); // Clear stroke settings
     pop();
 
     var distPeFromRocket = sqrt(pow(earthPeriX - rocketX, 2) + pow(earthPeriY - rocketY, 2));
@@ -1065,10 +1057,19 @@ function draw() {
                     targetZoom = lerp(1.2, currentSysZoom * 1.05, zoomOut);
                 }
             } else {
-                var camBlend = map(altitude, 435, 750, 0, 1, true); 
+                // Calculate a zoom level that perfectly frames the Earth (size 2000) 
+                // + Atmosphere (550 on each side) + some visual padding
+                var earthFitZoom = min(width, height) / 5000; 
+                
+                // Transition starts at 50km and fully completes by 150km
+                var camBlend = map(altitude, 50, 175, 0, 0.5, true); 
+                
+                // Shift focus from the rocket (0) to the center of the Earth (1)
                 targetCamX = lerp(rocketX, body[0].px, camBlend);
                 targetCamY = lerp(rocketY, body[0].py, camBlend);
-                targetZoom = map(altitude, 0, 750, 2.0, currentSysZoom, true);
+                
+                // Zoom out from close-up (2.0) to full Earth view
+                targetZoom = map(altitude, 50, 175, 2.0, earthFitZoom, true);
             }
         }
         zoom = lerp(zoom, targetZoom, 0.05);
