@@ -1,7 +1,7 @@
 // ============================================================
 // ORBITAL MECHANICS SIMULATOR: PLAYABLE SCALE EDITION
 // An Astronaut's Guide to Life on Earth - Chris Hadfield
-// Giant Earth Edition - Full Blast Celebration & Destruction
+// Giant Earth Edition - Upcoming vs Future Apsides Update
 // ============================================================
 
 var G = 0.5; 
@@ -12,8 +12,8 @@ var stars = [];
 // Moon orbital parameters 
 var moonAngle = 0;
 var MOON_ORBIT_R = 6000; 
-var MOON_ANGULAR_VEL = 0.00010; 
-var MOON_SOI = 1000; 
+var MOON_ANGULAR_VEL = 0.00007; 
+var MOON_SOI = 2200; 
 
 // Camera state
 var zoom = 1.0;
@@ -29,11 +29,21 @@ var rocketX, rocketY;
 var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
-var fuel = 15000; 
+var fuel = 4750; 
 var THRUST_POWER = 0.02498;
 var throttle = 1.0; 
-var currentStage = 0; // 0: SRB+Core, 1: Core Only, 2: ICPS/Orion
+var currentStage = 0; 
 var debrisList = []; 
+
+// Autopilot State
+var sasMode = "FREE"; // "FREE", "PROGRADE", "RETROGRADE"
+
+// Landing State
+var parachuteDeployed = false;
+var hasLanded = false;
+
+// Civilian State
+var boats = [];
 
 // Trail
 var trail = [];
@@ -52,7 +62,7 @@ var isExploding = false;
 var explosionX = 0, explosionY = 0;
 var explosionParticles = [];
 var explosionFrame = 0;
-var massiveExplosions = []; // Tracks non-game-ending debris crashes
+var massiveExplosions = []; 
 
 // Tutorial State
 var showTutorial = true;
@@ -86,17 +96,126 @@ function setup() {
         });
     }
     initBodies();
+    setupDonationUI();
+}
+
+function setupDonationUI() {
+    var style = document.createElement('style');
+    style.innerHTML = `
+        #donation-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: #ffb833;
+            color: #111;
+            border: none;
+            padding: 12px 18px;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 1000;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            transition: all 0.2s ease;
+            border: 2px solid #e69900;
+        }
+        #donation-btn:hover {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow: 0 6px 20px rgba(255, 184, 51, 0.4);
+            background-color: #ffc759;
+        }
+        #donation-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            z-index: 1001;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        }
+        #donation-content {
+            background: #181822;
+            padding: 35px;
+            border-radius: 12px;
+            border: 2px solid #50a0ff;
+            text-align: center;
+            color: white;
+            font-family: monospace;
+            max-width: 450px;
+            box-shadow: 0 0 30px rgba(80,160,255,0.3);
+            position: relative;
+        }
+        #donation-content h2 { margin-top: 0; color: #ffb833; font-size: 24px; text-transform: uppercase; }
+        #donation-content p { line-height: 1.6; color: #d0d0d0; font-size: 14px; margin-bottom: 15px; }
+        #donation-content .hype-text { color: #50a0ff; font-weight: bold; font-size: 15px; }
+        #donation-content img { max-width: 200px; margin: 10px 0; border-radius: 8px; border: 4px solid white; }
+        .donate-link {
+            display: inline-block;
+            background: #0070ba;
+            color: white;
+            text-decoration: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 15px;
+            margin-top: 10px;
+            transition: background 0.2s;
+            border: 1px solid #005ea6;
+        }
+        .donate-link:hover { background: #005ea6; }
+        #close-modal {
+            margin-top: 25px;
+            background: transparent;
+            color: #888;
+            border: 1px solid #555;
+            padding: 8px 20px;
+            font-family: monospace;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        #close-modal:hover { background: #333; color: white; border-color: #888; }
+    `;
+    document.head.appendChild(style);
+
+    var btn = document.createElement('button');
+    btn.id = 'donation-btn';
+    btn.innerHTML = 'Buy me a beer';
+    document.body.appendChild(btn);
+
+    var modal = document.createElement('div');
+    modal.id = 'donation-modal';
+    modal.innerHTML = `
+        <div id="donation-content">
+            <h2>Buy Me a Beer!</h2>
+            <p>Enjoying the Orbital Mechanics Simulator? I run on caffeine, code, and occasionally, beer.</p>
+            <p class="hype-text">Keep your engines warm: This simulation will expand soon to new planets, star systems, and beyond!</p>
+            <p>If you'd like to support my development and fund future planetary expansions, consider leaving a tip!</p>
+            
+            <img src="qr.png" alt="Donate QR Code" />
+            <br />
+            
+            <a class="donate-link" href="https://www.paypal.com/donate/?hosted_button_id=DVMMJE7BPLZZW" target="_blank">Donate via PayPal</a>
+            <br />
+            <button id="close-modal">Close Jettison Panel</button>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    btn.onclick = function() { modal.style.display = 'flex'; };
+    document.getElementById('close-modal').onclick = function() { modal.style.display = 'none'; };
+    modal.onclick = function(e) { if(e.target === modal) modal.style.display = 'none'; };
 }
 
 function initBodies() {
     body = [];
-    
-    // GIANT EARTH: Radius 1000 (Size 2000). Mass adjusted to 50000 to keep surface gravity perfect.
     body[0] = new Planet(width / 2, height / 2, 2000, 50000);
     body[0].col = color(50, 110, 200);
     body[0].name = "Earth";
     
-    body[1] = new Planet(0, 0, 218, 350); 
+    body[1] = new Planet(0, 0, 218, 1500); 
     body[1].col = color(180, 180, 180);
     body[1].name = "Moon";
     
@@ -110,7 +229,7 @@ function resetRocket() {
     rocketVX = 0;
     rocketVY = 0;
     rocketAngle = -Math.PI / 2;
-    fuel = 15000;
+    fuel = 4750;
     throttle = 1.0; 
     currentStage = 0;
     debrisList = [];
@@ -118,11 +237,23 @@ function resetRocket() {
     orbitTimer = 0;
     postOrbitTimer = 0;
     hasLaunched = false;
+    hasLanded = false;
+    parachuteDeployed = false;
     isExploding = false;
     massiveExplosions = [];
     trail = [];
     moonAngle = -Math.PI / 4; 
+    sasMode = "FREE";
     
+    boats = [];
+    var startAngles = [
+        -Math.PI/2 - 0.26, -Math.PI/2 - 0.22, -Math.PI/2 - 0.18, -Math.PI/2 - 0.14,
+        -Math.PI/2 + 0.14, -Math.PI/2 + 0.18, -Math.PI/2 + 0.22, -Math.PI/2 + 0.26, -Math.PI/2 + 0.30
+    ];
+    for(var i = 0; i < startAngles.length; i++) {
+        boats.push({ angle: startAngles[i], alive: true });
+    }
+
     autoCamera = true;
     camX = rocketX;
     camY = rocketY;
@@ -132,7 +263,6 @@ function resetRocket() {
     targetZoom = 2.0;
 }
 
-// ---- Physics ----
 function updateBodies() {
     if (showTutorial) return; 
 
@@ -178,10 +308,41 @@ function applyAtmosphere() {
 }
 
 function handleControls() {
-    if (showTutorial) return; 
+    if (showTutorial || hasLanded) return; 
+    if (document.activeElement && document.activeElement.tagName !== "BODY") return;
 
-    if (keyIsDown(LEFT_ARROW))  rocketAngle -= 0.015;
-    if (keyIsDown(RIGHT_ARROW)) rocketAngle += 0.015;
+    var manualRotation = false;
+    if (keyIsDown(LEFT_ARROW))  { rocketAngle -= 0.02; manualRotation = true; }
+    if (keyIsDown(RIGHT_ARROW)) { rocketAngle += 0.02; manualRotation = true; }
+    
+    if (manualRotation) {
+        sasMode = "FREE";
+    } else if (sasMode !== "FREE" && hasLaunched) {
+        var pIdx = getPrimaryBodyIdx();
+        var pBody = body[pIdx];
+        var relVX = rocketVX - pBody.vx;
+        var relVY = rocketVY - pBody.vy;
+        
+        var velocityMag = sqrt(relVX * relVX + relVY * relVY);
+        
+        if (velocityMag > 0.05) { 
+            var targetAngle = atan2(relVY, relVX);
+            if (sasMode === "RETROGRADE") {
+                targetAngle += Math.PI;
+            }
+            
+            var diff = targetAngle - rocketAngle;
+            while (diff < -Math.PI) diff += TWO_PI;
+            while (diff > Math.PI) diff -= TWO_PI;
+            
+            var turnSpeed = 0.04;
+            if (abs(diff) < turnSpeed) {
+                rocketAngle = targetAngle;
+            } else {
+                rocketAngle += Math.sign(diff) * turnSpeed;
+            }
+        }
+    }
     
     if (keyIsDown(16)) throttle += 0.015; 
     if (keyIsDown(17)) throttle -= 0.015; 
@@ -208,6 +369,7 @@ function handleControls() {
 }
 
 function triggerStaging() {
+    if (hasLanded) return;
     if (currentStage === 0) {
         currentStage = 1;
         triggerSeparationParticles(rocketX, rocketY);
@@ -281,18 +443,16 @@ function getOrbitInfo() {
 // ---- Free Camera Mouse Events ----
 function mouseWheel(e) {
     if (showTutorial) return;
+    if (e.target && e.target.closest('#donation-modal')) return true;
+
     autoCamera = false; 
-    
     var mx = mouseX - width / 2;
     var my = mouseY - height / 2;
     var worldX = mx / zoom + camX;
     var worldY = my / zoom + camY;
     
-    if (e.delta > 0) {
-        zoom *= 0.9; 
-    } else {
-        zoom *= 1.1; 
-    }
+    if (e.delta > 0) zoom *= 0.9; 
+    else zoom *= 1.1; 
     
     zoom = constrain(zoom, 0.015, 10.0);
     targetZoom = zoom; 
@@ -308,7 +468,6 @@ function mouseWheel(e) {
 function mouseDragged() {
     if (showTutorial) return;
     autoCamera = false; 
-    
     camX -= movedX / zoom;
     camY -= movedY / zoom;
     targetCamX = camX;
@@ -359,7 +518,6 @@ function drawEarth() {
     fill(40, 100, 200);
     circle(ex, ey, body[0].size);
 
-    // Giant Continents
     fill(60, 140, 65);
     ellipse(ex - 250, ey - 75, 375, 550); 
     ellipse(ex + 225, ey - 175, 550, 300); 
@@ -385,7 +543,6 @@ function drawEarth() {
     push();
     var padY = ey - er; 
     
-    // Launchpad
     fill(70, 75, 80);
     rect(ex - 20, padY - 2, 40, 4, 2, 2, 0, 0); 
     
@@ -400,138 +557,153 @@ function drawEarth() {
     }
     noStroke();
 
-    // --- FULL BLAST CELEBRATION, TRAGIC EVACUATION & OCEAN WAVES ---
-    var boatAngles = [
-        -HALF_PI - 0.26, -HALF_PI - 0.22, -HALF_PI - 0.18, -HALF_PI - 0.14,
-        -HALF_PI + 0.14, -HALF_PI + 0.18, -HALF_PI + 0.22, -HALF_PI + 0.26, -HALF_PI + 0.30
-    ];
-
     var skinTones = [[255,224,189], [224,172,105], [141,85,36], [198,134,66], [241,194,125]];
     var shirtColors = [[255,80,80], [80,255,80], [80,200,255], [255,255,80], [200,80,255], [255,150,50], [255,255,255]];
     var hullColors = [[220,220,220], [150,180,220], [220,180,150], [150,220,180], [250,220,150]];
     var cabinColors = [[180,60,50], [60,120,200], [200,150,50], [60,160,100], [120,60,160]];
 
-    for (var i = 0; i < boatAngles.length; i++) {
-        var angle = boatAngles[i];
+    for (var i = 0; i < boats.length; i++) {
+        var bObj = boats[i];
         
-        // DEFEAT LOGIC: Boats accelerate and sail away from the crash
-        if (isExploding) {
-            var dir = (angle < -HALF_PI) ? -1 : 1; 
+        if (isExploding && bObj.alive) {
+            var dir = (bObj.angle < -HALF_PI) ? -1 : 1; 
             var escapeOffset = pow(explosionFrame, 2) * 0.000015; 
-            angle += dir * escapeOffset;
+            bObj.angle += dir * escapeOffset;
         }
 
-        // OCEAN MOVEMENT LOGIC: Gentle bobbing and rocking
         var waveBob = sin(frameCount * 0.05 + i * 1.5) * 2.0; 
         var rockAngle = cos(frameCount * 0.04 + i) * 0.08;    
 
+        if (!bObj.alive) waveBob = -2 + sin(frameCount * 0.03 + i) * 0.5;
+
         var currentRadius = er + waveBob;
-        var bx = ex + cos(angle) * currentRadius;
-        var by = ey + sin(angle) * currentRadius;
+        var bx = ex + cos(bObj.angle) * currentRadius;
+        var by = ey + sin(bObj.angle) * currentRadius;
         
         push();
         translate(bx, by);
-        rotate(angle + HALF_PI + rockAngle); 
+        rotate(bObj.angle + HALF_PI + rockAngle); 
         
-        // Dynamic Water Ripple
         fill(80, 160, 255, 150 - waveBob * 15);
         ellipse(0, 1 + waveBob * 0.5, 24 + waveBob, 4);
         
-        // Boat Hull
-        var hCol = hullColors[i % hullColors.length];
-        fill(hCol[0], hCol[1], hCol[2]);
-        arc(0, 0, 20, 10, 0, Math.PI); 
-        
-        // Boat Cabin
-        var cCol = cabinColors[i % cabinColors.length];
-        fill(cCol[0], cCol[1], cCol[2]);
-        rect(-4, -5, 8, 5, 1); 
-        
-        // 4 People per boat
-        var pX = [-7, -3, 3, 7]; 
-        for (var p = 0; p < pX.length; p++) {
-            var px = pX[p];
-            var py = -3; 
-            var globalIdx = i * 4 + p;
-            var jump = 0;
+        if (bObj.alive) {
+            var hCol = hullColors[i % hullColors.length];
+            fill(hCol[0], hCol[1], hCol[2]);
+            arc(0, 0, 20, 10, 0, Math.PI); 
             
-            // CELEBRATION LOGIC
-            if (hasLaunched && !isExploding) {
-                jump = max(0, sin(frameCount * 0.45 + globalIdx * 2.3)) * 4.5;
-                py -= jump;
+            var cCol = cabinColors[i % cabinColors.length];
+            fill(cCol[0], cCol[1], cCol[2]);
+            rect(-4, -5, 8, 5, 1); 
+            
+            var pX = [-7, -3, 3, 7]; 
+            for (var p = 0; p < pX.length; p++) {
+                var px = pX[p];
+                var py = -3; 
+                var globalIdx = i * 4 + p;
+                var jump = 0;
+                
+                if (hasLaunched && !isExploding) {
+                    jump = max(0, sin(frameCount * 0.45 + globalIdx * 2.3)) * 4.5;
+                    py -= jump;
 
-                if (globalIdx % 4 === 0) {
-                    var fwTimer = (frameCount * 1.5 + globalIdx * 30) % 150;
-                    var fwY = py - 45; 
-                    
-                    if (fwTimer < 50) {
-                        var currentY = map(fwTimer, 0, 50, py, fwY);
-                        fill(255, 200, 100);
-                        circle(px, currentY, 1.5 / zoom); 
+                    if (globalIdx % 4 === 0) {
+                        var fwTimer = (frameCount * 1.5 + globalIdx * 30) % 150;
+                        var fwY = py - 45; 
                         
-                        stroke(255, 150, 50, 150);
-                        strokeWeight(1.0 / zoom);
-                        line(px, currentY, px, currentY + 3);
-                        noStroke();
-                    } else if (fwTimer < 140) {
-                        var popRadius = (fwTimer - 50) * 0.8;
-                        var fwAlpha = map(fwTimer, 80, 140, 255, 0);
-                        var fCol = shirtColors[(globalIdx + 2) % shirtColors.length]; 
-                        
-                        stroke(fCol[0], fCol[1], fCol[2], fwAlpha);
-                        strokeWeight(1.5 / zoom); 
-                        for (var f = 0; f < 8; f++) {
-                            var a = (f / 8) * TWO_PI + (frameCount * 0.02); 
-                            var r1 = popRadius * 0.3;
-                            var r2 = popRadius;
-                            line(px + cos(a)*r1, fwY + sin(a)*r1, px + cos(a)*r2, fwY + sin(a)*r2);
+                        if (fwTimer < 50) {
+                            var currentY = map(fwTimer, 0, 50, py, fwY);
+                            fill(255, 200, 100);
+                            circle(px, currentY, 1.5 / zoom); 
+                            
+                            stroke(255, 150, 50, 150);
+                            strokeWeight(1.0 / zoom);
+                            line(px, currentY, px, currentY + 3);
+                            noStroke();
+                        } else if (fwTimer < 140) {
+                            var popRadius = (fwTimer - 50) * 0.8;
+                            var fwAlpha = map(fwTimer, 80, 140, 255, 0);
+                            var fCol = shirtColors[(globalIdx + 2) % shirtColors.length]; 
+                            
+                            stroke(fCol[0], fCol[1], fCol[2], fwAlpha);
+                            strokeWeight(1.5 / zoom); 
+                            for (var f = 0; f < 8; f++) {
+                                var a = (f / 8) * TWO_PI + (frameCount * 0.02); 
+                                var r1 = popRadius * 0.3;
+                                var r2 = popRadius;
+                                line(px + cos(a)*r1, fwY + sin(a)*r1, px + cos(a)*r2, fwY + sin(a)*r2);
+                            }
+                            noStroke();
                         }
-                        noStroke();
                     }
-                }
 
-                if (jump > 2.0 && random() > 0.3) {
-                    for(var c=0; c<3; c++) { 
-                        var cx = px + random(-10, 10);
-                        var cy = py - random(4, 25);
-                        var confCol = shirtColors[floor(random(shirtColors.length))];
-                        if (random() > 0.5) fill(255, 240, 180); 
-                        else fill(confCol[0], confCol[1], confCol[2]);
-                        noStroke();
-                        circle(cx, cy, 1.5 / zoom);
+                    if (jump > 2.0 && random() > 0.3) {
+                        for(var c=0; c<3; c++) { 
+                            var cx = px + random(-10, 10);
+                            var cy = py - random(4, 25);
+                            var confCol = shirtColors[floor(random(shirtColors.length))];
+                            if (random() > 0.5) fill(255, 240, 180); 
+                            else fill(confCol[0], confCol[1], confCol[2]);
+                            noStroke();
+                            circle(cx, cy, 1.5 / zoom);
+                        }
                     }
+                } 
+                else if (isExploding) {
+                    py += 1.5; 
                 }
-            } 
-            // SADNESS LOGIC
-            else if (isExploding) {
-                py += 1.5; 
+                
+                var sTone = skinTones[globalIdx % skinTones.length];
+                fill(sTone[0], sTone[1], sTone[2]);
+                noStroke();
+                circle(px, py - 3, 2.5); 
+                
+                var shCol = shirtColors[globalIdx % shirtColors.length];
+                stroke(shCol[0], shCol[1], shCol[2]);
+                strokeWeight(1.8 / zoom); 
+                line(px, py - 2, px, py + 1.5); 
+                
+                strokeWeight(1.0 / zoom);
+                if (hasLaunched && !isExploding) {
+                    var wave = sin(frameCount * 0.7 + globalIdx) * 2;
+                    line(px, py - 1, px - 2.5, py - 4 + wave); 
+                    line(px, py - 1, px + 2.5, py - 4 - wave); 
+                } else if (isExploding) {
+                    line(px, py - 1, px - 1.5, py + 2.5); 
+                    line(px, py - 1, px + 1.5, py + 2.5); 
+                } else {
+                    line(px, py - 1, px - 1.5, py + 1); 
+                    line(px, py - 1, px + 1.5, py + 1); 
+                }
+                noStroke();
             }
+        } else {
+            fill(40, 40, 40); 
+            arc(-3, 1, 12, 10, 0.1, Math.PI - 0.2); 
+            arc(4, 3, 12, 8, 0.4, Math.PI);         
             
-            // Draw People
-            var sTone = skinTones[globalIdx % skinTones.length];
-            fill(sTone[0], sTone[1], sTone[2]);
-            noStroke();
-            circle(px, py - 3, 2.5); 
+            fill(30, 30, 30);
+            rect(-5, 0, 8, 3, 1); 
             
-            var shCol = shirtColors[globalIdx % shirtColors.length];
-            stroke(shCol[0], shCol[1], shCol[2]);
-            strokeWeight(1.8 / zoom); 
-            line(px, py - 2, px, py + 1.5); 
-            
-            // Arms
-            strokeWeight(1.0 / zoom);
-            if (hasLaunched && !isExploding) {
-                var wave = sin(frameCount * 0.7 + globalIdx) * 2;
-                line(px, py - 1, px - 2.5, py - 4 + wave); 
-                line(px, py - 1, px + 2.5, py - 4 - wave); 
-            } else if (isExploding) {
-                line(px, py - 1, px - 1.5, py + 2.5); 
-                line(px, py - 1, px + 1.5, py + 2.5); 
-            } else {
-                line(px, py - 1, px - 1.5, py + 1); 
-                line(px, py - 1, px + 1.5, py + 1); 
+            var pX = [-8, -2, 4, 9]; 
+            for (var p = 0; p < pX.length; p++) {
+                var px = pX[p];
+                var globalIdx = i * 4 + p;
+                
+                var deadBob = sin(frameCount * 0.03 + globalIdx * 3) * 1.5;
+                var py = 1 + deadBob;
+                
+                var sTone = skinTones[globalIdx % skinTones.length];
+                fill(sTone[0], sTone[1], sTone[2]);
+                noStroke();
+                circle(px, py, 2.5); 
+                
+                var shCol = shirtColors[globalIdx % shirtColors.length];
+                stroke(shCol[0], shCol[1], shCol[2]);
+                strokeWeight(1.8 / zoom); 
+                line(px - 1.5, py - 0.5, px + 1.5, py - 0.5); 
+                noStroke();
             }
-            noStroke();
         }
         pop();
     }
@@ -570,12 +742,14 @@ function drawOrbitMarker(x, y, label, altKm, col) {
     var s = 6 / zoom; 
     
     noFill();
-    stroke(red(col), green(col), blue(col), 220);
+    // Use the dynamic alpha from the passed color object
+    stroke(red(col), green(col), blue(col), alpha(col));
     strokeWeight(1.5 / zoom);
     quad(0, -s, s, 0, 0, s, -s, 0);
     
     noStroke();
-    fill(red(col), green(col), blue(col), 220);
+    // Use the dynamic alpha from the passed color object
+    fill(red(col), green(col), blue(col), alpha(col));
     textFont('monospace');
     var tSize = constrain(11 / zoom, 11, 800);
     textSize(tSize); 
@@ -585,7 +759,7 @@ function drawOrbitMarker(x, y, label, altKm, col) {
 }
 
 function drawTrajectory() {
-    if (!hasLaunched) return;
+    if (!hasLaunched || hasLanded) return;
 
     var px = rocketX, py = rocketY;
     var pvx = rocketVX, pvy = rocketVY;
@@ -605,6 +779,14 @@ function drawTrajectory() {
 
     var minMoonDist = Infinity;
     var moonPeriX = px, moonPeriY = py;
+
+    // Tracker for the IMMEDIATE / UPCOMING turning points on the trajectory
+    var firstEarthPeriX = null, firstEarthPeriY = null, firstEarthPeriDist = null;
+    var firstEarthApoX = null, firstEarthApoY = null, firstEarthApoDist = null;
+    
+    var prevEarthDist = r0;
+    var prevPx = px, prevPy = py;
+    var trend = 0; // 1: increasing dist (moving away), -1: decreasing dist (falling back)
 
     push();
     noStroke(); 
@@ -648,11 +830,39 @@ function drawTrajectory() {
         py += pvy * SIM_DT;
 
         var earthDist = sqrt(pow(body[0].px - px, 2) + pow(body[0].py - py, 2));
+        
+        // Track the GLOBAL min/max over the full simulation line
         if (earthDist < minEarthDist) { minEarthDist = earthDist; earthPeriX = px; earthPeriY = py; }
         if (earthDist > maxEarthDist) { maxEarthDist = earthDist; earthApoX = px; earthApoY = py; }
 
         var moonDist = sqrt(pow(simMoonX - px, 2) + pow(simMoonY - py, 2));
         if (moonDist < minMoonDist) { minMoonDist = moonDist; moonPeriX = px; moonPeriY = py; }
+
+        // --- NEW LOGIC: FIND THE UPCOMING TURNING POINTS ---
+        if (i > 0) {
+            if (earthDist > prevEarthDist) {
+                // If we were getting closer, and are now moving away, we hit Periapsis
+                if (trend === -1 && firstEarthPeriX === null) {
+                    firstEarthPeriX = prevPx;
+                    firstEarthPeriY = prevPy;
+                    firstEarthPeriDist = prevEarthDist;
+                }
+                trend = 1;
+            } else if (earthDist < prevEarthDist) {
+                // If we were moving away, and are now getting closer, we hit Apoapsis
+                if (trend === 1 && firstEarthApoX === null) {
+                    firstEarthApoX = prevPx;
+                    firstEarthApoY = prevPy;
+                    firstEarthApoDist = prevEarthDist;
+                }
+                trend = -1;
+            }
+        }
+        
+        prevEarthDist = earthDist;
+        prevPx = px;
+        prevPy = py;
+        // --------------------------------------------------
 
         if (i % 4 === 0) {
             var t = i / STEPS;
@@ -667,17 +877,44 @@ function drawTrajectory() {
     
     pop();
 
-    var distPeFromRocket = sqrt(pow(earthPeriX - rocketX, 2) + pow(earthPeriY - rocketY, 2));
-    
-    if (minEarthDist > earthR && distPeFromRocket > 40) {
-        drawOrbitMarker(earthPeriX, earthPeriY, "Earth Pe", minEarthDist - earthR, color(255, 185, 50));
+    // Failsafe: if we crash or escape before a turning point happens, default to the global min/max
+    if (firstEarthPeriX === null) {
+        firstEarthPeriX = earthPeriX;
+        firstEarthPeriY = earthPeriY;
+        firstEarthPeriDist = minEarthDist;
     }
+    if (firstEarthApoX === null) {
+        firstEarthApoX = earthApoX;
+        firstEarthApoY = earthApoY;
+        firstEarthApoDist = maxEarthDist;
+    }
+
+    var firstPeFromRocket = sqrt(pow(firstEarthPeriX - rocketX, 2) + pow(firstEarthPeriY - rocketY, 2));
+
+    // Calculate how far the Global Apsides are from the Upcoming Apsides
+    var distPeDiff = sqrt(pow(firstEarthPeriX - earthPeriX, 2) + pow(firstEarthPeriY - earthPeriY, 2));
+    var distApDiff = sqrt(pow(firstEarthApoX - earthApoX, 2) + pow(firstEarthApoY - earthApoY, 2));
+
+    // DISTANT/FUTURE PERIAPSIS (Faded Out) - Only draws if it's different from the upcoming one
+    if (minEarthDist > earthR && distPeDiff > 100) {
+        drawOrbitMarker(earthPeriX, earthPeriY, "Future Pe", minEarthDist - earthR, color(255, 185, 50, 60));
+    }
+    // UPCOMING PERIAPSIS (Bright)
+    if (firstEarthPeriDist > earthR && firstPeFromRocket > 40) {
+        drawOrbitMarker(firstEarthPeriX, firstEarthPeriY, "Upcoming Pe", firstEarthPeriDist - earthR, color(255, 185, 50, 240));
+    }
+
     if (isBoundEarth) {
-        drawOrbitMarker(earthApoX, earthApoY, "Earth Ap", maxEarthDist - earthR, color(80, 210, 255));
+        // DISTANT/FUTURE APOAPSIS (Faded Out) - Only draws if it's different from the upcoming one
+        if (distApDiff > 100) {
+            drawOrbitMarker(earthApoX, earthApoY, "Future Ap", maxEarthDist - earthR, color(80, 210, 255, 60));
+        }
+        // UPCOMING APOAPSIS (Bright)
+        drawOrbitMarker(firstEarthApoX, firstEarthApoY, "Upcoming Ap", firstEarthApoDist - earthR, color(80, 210, 255, 240));
     }
 
     if (minMoonDist < MOON_SOI && minMoonDist > moonR) {
-        drawOrbitMarker(moonPeriX, moonPeriY, "Lunar Pe", minMoonDist - moonR, color(200, 150, 255));
+        drawOrbitMarker(moonPeriX, moonPeriY, "Lunar Pe", minMoonDist - moonR, color(200, 150, 255, 220));
     }
 }
 
@@ -746,8 +983,13 @@ function triggerDebrisImpact(x, y, hitBody) {
 }
 
 function drawRocket(currentSysZoom) {
-    var thrustFwd  = keyIsDown(UP_ARROW) && throttle > 0 && fuel > 0 && !showTutorial;
-    var thrustBack = keyIsDown(DOWN_ARROW) && fuel > 0 && !showTutorial;
+    var thrustFwd  = keyIsDown(UP_ARROW) && throttle > 0 && fuel > 0 && !showTutorial && !hasLanded;
+    var thrustBack = keyIsDown(DOWN_ARROW) && fuel > 0 && !showTutorial && !hasLanded;
+
+    if (document.activeElement && document.activeElement.tagName !== "BODY") {
+        thrustFwd = false;
+        thrustBack = false;
+    }
 
     push();
     translate(rocketX, rocketY);
@@ -756,7 +998,7 @@ function drawRocket(currentSysZoom) {
     var rScale = map(zoom, 2.0, currentSysZoom, 1.0, 2.5, true); 
     scale(rScale);
 
-    if (orbitAchieved && getPrimaryBodyIdx() === 0 && postOrbitTimer < 1300) {
+    if (orbitAchieved && getPrimaryBodyIdx() === 0 && postOrbitTimer < 1300 && !hasLanded) {
         var indicatorFade = map(zoom, currentSysZoom * 2.5, currentSysZoom, 0, 1, true);
         var timeFade = map(postOrbitTimer, 650, 800, 1, 0, true);
         var finalAlphaMult = indicatorFade * timeFade;
@@ -804,7 +1046,7 @@ function drawRocket(currentSysZoom) {
         triangle(-3, -12, 0, -12 - random(4, 10), 3, -12);
     }
 
-    if (currentAtmoDrag > 0) {
+    if (currentAtmoDrag > 0 && !hasLanded) {
         var spd = sqrt(rocketVX * rocketVX + rocketVY * rocketVY);
         var heat = currentAtmoDrag * min(spd, 4.0);
         if (heat > 0.05) {
@@ -814,6 +1056,24 @@ function drawRocket(currentSysZoom) {
                 circle(0, -10, hg * 2);
             }
         }
+    }
+
+    if (parachuteDeployed) {
+        push();
+        stroke(200, 200, 200, 200);
+        strokeWeight(1.0);
+        line(0, -15, -20, -50); 
+        line(0, -15, 0, -60);   
+        line(0, -15, 20, -50);  
+        
+        noStroke();
+        fill(255, 120, 50); 
+        arc(-20, -50, 25, 25, PI, TWO_PI); 
+        arc(20, -50, 25, 25, PI, TWO_PI);  
+        
+        fill(255, 160, 80); 
+        arc(0, -60, 30, 30, PI, TWO_PI);   
+        pop();
     }
 
     noStroke();
@@ -856,7 +1116,7 @@ function drawHUD(info) {
     textFont('monospace');
     textAlign(LEFT, BASELINE);
 
-    var px = 15, py = 15, pw = 275, ph = 215; 
+    var px = 15, py = 15, pw = 275, ph = 230; 
     fill(0, 0, 0, 170);
     noStroke();
     rect(px, py, pw, ph, 8);
@@ -911,7 +1171,10 @@ function drawHUD(info) {
     textSize(11);
     var statusLabel, statusColor;
     
-    if (info.primary === 1) { 
+    if (hasLanded) {
+        statusLabel = "SPLASHDOWN ACHIEVED";
+        statusColor = color(0, 210, 255);
+    } else if (info.primary === 1) { 
         if (!info.isBound) {
             statusLabel = "LUNAR FLYBY / ESCAPING";
             statusColor = color(255, 150, 50);
@@ -938,7 +1201,7 @@ function drawHUD(info) {
     fill(statusColor);
     text("Status: " + statusLabel, px + 12, py + 160);
 
-    var fuelFrac = fuel / 15000; 
+    var fuelFrac = fuel / 4750; 
     fill(155, 155, 155);
     text("Fuel:", px + 12, py + 179);
     fill(25, 25, 30);
@@ -955,8 +1218,16 @@ function drawHUD(info) {
     fill(dragColor);
     rect(bx + 38, py + 189, (bw - 38) * currentAtmoDrag, 10, 3);
 
+    var sasCol = sasMode === "FREE" ? color(120, 120, 130) : (sasMode === "PROGRADE" ? color(0, 210, 90) : color(255, 150, 50));
+    fill(155, 155, 155);
+    text("Autopilot:", px + 12, py + 220);
+    fill(sasCol);
+    text(sasMode, px + 85, py + 220);
+
     var quote = "";
-    if (!hasLaunched) {
+    if (hasLanded) {
+        quote = "\"A successful mission is a safe return.\"\n— Chris Hadfield";
+    } else if (!hasLaunched) {
         quote = "\"To get to space, you have to be willing to\nride a controlled explosion.\"";
     } else if (currentAtmoDrag > 0) {
         quote = "\"There is no problem so bad that you can't\nmake it worse.\"";
@@ -968,26 +1239,40 @@ function drawHUD(info) {
         quote = "\"Sweat the small stuff.\"\n— Chris Hadfield";
     }
 
-    var cx = 15, cy = height - 145; 
+    var cx = 15, cy = height - 165; 
     fill(0, 0, 0, 150);
     noStroke();
-    rect(cx, cy, 395, 130, 8); 
+    rect(cx, cy, 415, 150, 8); 
     fill(140, 140, 140);
     textSize(11);
     
     text("\u2190 \u2192 Rotate        \u2191 HOLD TO BURN MAIN", cx + 12, cy + 20);
     text("SHIFT/CTRL Set Power   \u2193 Retrograde RCS", cx + 12, cy + 36);
-    text("SPACEBAR Manually Detach Stages", cx + 12, cy + 52);
+    text("SPACEBAR Detach Stage  [P] Auto-Jettison & Chutes", cx + 12, cy + 52);
+    
+    fill(0, 210, 90);
+    text("[A] Prograde Auto-Align", cx + 12, cy + 68);
+    fill(255, 150, 50);
+    text("[D] Retrograde Auto-Align", cx + 195, cy + 68);
     
     fill(255, 200, 50);
-    text("SCROLL to Zoom  |  DRAG to Pan  |  [C] Auto-Camera", cx + 12, cy + 68);
+    text("SCROLL to Zoom  |  DRAG to Pan  |  [C] Auto-Camera", cx + 12, cy + 88);
     
     fill(200, 200, 220, 200);
     textStyle(ITALIC);
-    text(quote, cx + 12, cy + 96);
+    text(quote, cx + 12, cy + 116);
     textStyle(NORMAL);
 
-    if (orbitAchieved && info.primary === 0) {
+    if (hasLanded) {
+        fill(0, 0, 0, 160);
+        noStroke();
+        rect(width / 2 - 280, 12, 560, 50, 8);
+        textAlign(CENTER, BASELINE);
+        fill(50, 200, 255, 220);
+        textSize(16);
+        text("\u2713 MISSION COMPLETE  \u2014  Safe Splashdown!", width / 2, 45);
+        textAlign(LEFT, BASELINE);
+    } else if (orbitAchieved && info.primary === 0) {
         fill(0, 0, 0, 160);
         noStroke();
         rect(width / 2 - 280, 12, 560, 50, 8);
@@ -1043,7 +1328,7 @@ function drawTutorial() {
     fill(200);
     textSize(14);
     var padding = 50;
-    var textY = y + 130; 
+    var textY = y + 120; 
     var lineHeight = 24; 
 
     text("Welcome, Commander. Your objective is to achieve a stable orbit", x + padding, textY); textY += lineHeight;
@@ -1060,10 +1345,10 @@ function drawTutorial() {
     text("FLIGHT CONTROLS:", x + padding, textY); textY += lineHeight;
     fill(180);
     text("[UP ARROW]   Hold to fire Main Engines", x + padding, textY); textY += lineHeight;
-    text("[LEFT/RIGHT] Rotate Spacecraft", x + padding, textY); textY += lineHeight;
-    text("[DOWN ARROW] Fire weak Retrograde RCS thrusters", x + padding, textY); textY += lineHeight;
-    text("[SHIFT/CTRL] Adjust Engine Power (Throttle)", x + padding, textY); textY += lineHeight;
-    text("[SPACEBAR]   Manually detach exhausted rocket stages", x + padding, textY); textY += lineHeight * 1.5;
+    text("[LEFT/RIGHT] Rotate Spacecraft (Cancels Auto-Align)", x + padding, textY); textY += lineHeight;
+    text("[A] / [D]    Auto-Align Prograde / Retrograde", x + padding, textY); textY += lineHeight;
+    text("[SPACEBAR]   Manually detach exhausted rocket stages", x + padding, textY); textY += lineHeight;
+    text("[P]          Auto-Jettison Stages & Deploy Parachutes", x + padding, textY); textY += lineHeight * 1.5;
 
     textAlign(CENTER, BASELINE);
     fill(200, 200, 220);
@@ -1240,7 +1525,13 @@ function draw() {
             targetZoom = constrain(idealMoonZoom, currentSysZoom, 0.8);
         } else {
             if (orbitAchieved) {
-                if (postOrbitTimer < 250) {
+                if (altitude < 575 && postOrbitTimer > 250) { 
+                    var reEntryBlend = map(altitude, 100, 650, 0, 0.4, true);
+                    targetCamX = lerp(rocketX, body[0].px, reEntryBlend);
+                    targetCamY = lerp(rocketY, body[0].py, reEntryBlend);
+                    targetZoom = map(altitude, 100, 650, 2.2, currentSysZoom * 1.05, true);
+                } 
+                else if (postOrbitTimer < 250) {
                     var swoop = map(postOrbitTimer, 0, 45, 0, 1, true);
                     
                     var baseCamBlend = map(altitude, 300, 700, 0, 1.6, true);
@@ -1259,12 +1550,7 @@ function draw() {
                 }
             } else {
                 var earthFitZoom = min(width, height) / 4700; 
-                
-                var camBlend = map(altitude, 15, 30, 0, 0.1, true);
-                camBlend = map(altitude, 30, 50, 0, 0.2, true);
-                camBlend = map(altitude, 50, 75, 0, 0.3, true);
-                camBlend = map(altitude, 75, 100, 0, 0.4, true);
-                camBlend = map(altitude, 100, 175, 0, 0.5, true); 
+                var camBlend = map(altitude, 50, 175, 0, 0.5, true); 
                 
                 targetCamX = lerp(rocketX, body[0].px, camBlend);
                 targetCamY = lerp(rocketY, body[0].py, camBlend);
@@ -1299,12 +1585,33 @@ function draw() {
         rocketY = body[0].py - earthRadius - 15;
         rocketVX = 0;
         rocketVY = 0;
+    } else if (hasLanded) {
+        var angle = atan2(rocketY - body[0].py, rocketX - body[0].px);
+        rocketX = body[0].px + cos(angle) * (earthRadius + 2);
+        rocketY = body[0].py + sin(angle) * (earthRadius + 2);
+        rocketVX = 0;
+        rocketVY = 0;
+        rocketAngle = angle - HALF_PI; 
     } else {
         applyGravityToRocket();
         applyAtmosphere();
+
+        var spd = sqrt(rocketVX * rocketVX + rocketVY * rocketVY);
+        
+        if (currentAtmoDrag > 0.6 && spd > 3.0 && !parachuteDeployed) {
+            triggerExplosion(rocketX, rocketY, body[0]);
+            return;
+        }
+
+        if (parachuteDeployed) {
+            rocketVX *= 0.95; 
+            rocketVY *= 0.95;
+        }
+
         rocketX += rocketVX * dt;
         rocketY += rocketVY * dt;
     }
+    
     handleControls();
 
     trail.push({ x: rocketX, y: rocketY });
@@ -1331,11 +1638,37 @@ function draw() {
         }
     }
     
-    if (hasLaunched) {
+    if (hasLaunched && !hasLanded) {
+        var hitBody = -1;
         for (var i = 0; i < body.length; i++) {
             var distToBody = sqrt(pow(rocketX - body[i].px, 2) + pow(rocketY - body[i].py, 2));
-            if (distToBody < body[i].size / 2) {
-                triggerExplosion(rocketX, rocketY, body[i]);
+            if (distToBody <= body[i].size / 2) {
+                hitBody = i;
+                break;
+            }
+        }
+
+        var ex = body[0].px;
+        var ey = body[0].py;
+        var er = body[0].size / 2;
+        for (var j = 0; j < boats.length; j++) {
+            if (boats[j].alive) {
+                var bx = ex + cos(boats[j].angle) * er;
+                var by = ey + sin(boats[j].angle) * er;
+                var distToBoat = sqrt(pow(rocketX - bx, 2) + pow(rocketY - by, 2));
+                
+                if (distToBoat < 100) {
+                    boats[j].alive = false;
+                }
+            }
+        }
+
+        if (hitBody !== -1) {
+            var impactSpd = sqrt(rocketVX * rocketVX + rocketVY * rocketVY);
+            if (hitBody === 0 && parachuteDeployed && impactSpd < 0.8) {
+                hasLanded = true;
+            } else {
+                triggerExplosion(rocketX, rocketY, body[hitBody]);
                 return;
             }
         }
@@ -1384,6 +1717,20 @@ function draw() {
             if (sqrt(pow(d.x - body[b].px, 2) + pow(d.y - body[b].py, 2)) < body[b].size / 2) {
                 triggerDebrisImpact(d.x, d.y, body[b]);
                 hit = true;
+                
+                if (b === 0) {
+                    var impactAngle = atan2(d.y - body[0].py, d.x - body[0].px);
+                    for (var j = 0; j < boats.length; j++) {
+                        if (boats[j].alive) {
+                            var diff = abs(impactAngle - boats[j].angle);
+                            diff = min(diff, TWO_PI - diff); 
+                            
+                            if (diff < 0.035) { 
+                                boats[j].alive = false; 
+                            }
+                        }
+                    }
+                }
                 break;
             }
         }
@@ -1428,10 +1775,35 @@ function keyPressed() {
         showTutorial = false;
         return;
     }
+    
+    if (document.activeElement && document.activeElement.tagName !== "BODY") return;
+
     if (!showTutorial) {
         if (key === 'r' || key === 'R') resetRocket();
         if (key === ' ') triggerStaging();
         if (key === 'c' || key === 'C') autoCamera = true; 
+        
+        if (key === 'a' || key === 'A') sasMode = "PROGRADE";
+        if (key === 'd' || key === 'D') sasMode = "RETROGRADE";
+        
+        if (key === 'p' || key === 'P') {
+            var dx = rocketX - body[0].px;
+            var dy = rocketY - body[0].py;
+            var alt = sqrt(dx * dx + dy * dy) - body[0].size / 2;
+            var spd = sqrt(rocketVX * rocketVX + rocketVY * rocketVY);
+            
+            if (hasLaunched && alt < 400 && !parachuteDeployed && !hasLanded) {
+                while (currentStage < 2) {
+                    triggerStaging();
+                }
+
+                if (spd > 2.0) {
+                    triggerExplosion(rocketX, rocketY, body[0]);
+                } else {
+                    parachuteDeployed = true;
+                }
+            }
+        }
     }
 }
 
