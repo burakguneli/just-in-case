@@ -1,7 +1,7 @@
 // ============================================================
 // ORBITAL MECHANICS SIMULATOR: PLAYABLE SCALE EDITION
 // An Astronaut's Guide to Life on Earth - Chris Hadfield
-// Giant Earth Edition - Dashed Trajectory Update
+// Giant Earth Edition - Full Blast Celebration & Destruction
 // ============================================================
 
 var G = 0.5; 
@@ -30,7 +30,7 @@ var rocketVX = 0;
 var rocketVY = 0;
 var rocketAngle = -Math.PI / 2;
 var fuel = 15000; 
-var THRUST_POWER = 0.02498;  
+var THRUST_POWER = 0.03;
 var throttle = 1.0; 
 var currentStage = 0; // 0: SRB+Core, 1: Core Only, 2: ICPS/Orion
 var debrisList = []; 
@@ -52,6 +52,7 @@ var isExploding = false;
 var explosionX = 0, explosionY = 0;
 var explosionParticles = [];
 var explosionFrame = 0;
+var massiveExplosions = []; // Tracks non-game-ending debris crashes
 
 // Tutorial State
 var showTutorial = true;
@@ -118,6 +119,7 @@ function resetRocket() {
     postOrbitTimer = 0;
     hasLaunched = false;
     isExploding = false;
+    massiveExplosions = [];
     trail = [];
     moonAngle = -Math.PI / 4; 
     
@@ -383,6 +385,7 @@ function drawEarth() {
     push();
     var padY = ey - er; 
     
+    // Launchpad
     fill(70, 75, 80);
     rect(ex - 20, padY - 2, 40, 4, 2, 2, 0, 0); 
     
@@ -396,6 +399,142 @@ function drawEarth() {
         line(ex - 13, padY - 10, ex - 8, padY - 10); 
     }
     noStroke();
+
+    // --- FULL BLAST CELEBRATION, TRAGIC EVACUATION & OCEAN WAVES ---
+    var boatAngles = [
+        -HALF_PI - 0.26, -HALF_PI - 0.22, -HALF_PI - 0.18, -HALF_PI - 0.14,
+        -HALF_PI + 0.14, -HALF_PI + 0.18, -HALF_PI + 0.22, -HALF_PI + 0.26, -HALF_PI + 0.30
+    ];
+
+    var skinTones = [[255,224,189], [224,172,105], [141,85,36], [198,134,66], [241,194,125]];
+    var shirtColors = [[255,80,80], [80,255,80], [80,200,255], [255,255,80], [200,80,255], [255,150,50], [255,255,255]];
+    var hullColors = [[220,220,220], [150,180,220], [220,180,150], [150,220,180], [250,220,150]];
+    var cabinColors = [[180,60,50], [60,120,200], [200,150,50], [60,160,100], [120,60,160]];
+
+    for (var i = 0; i < boatAngles.length; i++) {
+        var angle = boatAngles[i];
+        
+        // DEFEAT LOGIC: Boats accelerate and sail away from the crash
+        if (isExploding) {
+            var dir = (angle < -HALF_PI) ? -1 : 1; 
+            var escapeOffset = pow(explosionFrame, 2) * 0.000015; 
+            angle += dir * escapeOffset;
+        }
+
+        // OCEAN MOVEMENT LOGIC: Gentle bobbing and rocking
+        var waveBob = sin(frameCount * 0.05 + i * 1.5) * 2.0; 
+        var rockAngle = cos(frameCount * 0.04 + i) * 0.08;    
+
+        var currentRadius = er + waveBob;
+        var bx = ex + cos(angle) * currentRadius;
+        var by = ey + sin(angle) * currentRadius;
+        
+        push();
+        translate(bx, by);
+        rotate(angle + HALF_PI + rockAngle); 
+        
+        // Dynamic Water Ripple
+        fill(80, 160, 255, 150 - waveBob * 15);
+        ellipse(0, 1 + waveBob * 0.5, 24 + waveBob, 4);
+        
+        // Boat Hull
+        var hCol = hullColors[i % hullColors.length];
+        fill(hCol[0], hCol[1], hCol[2]);
+        arc(0, 0, 20, 10, 0, Math.PI); 
+        
+        // Boat Cabin
+        var cCol = cabinColors[i % cabinColors.length];
+        fill(cCol[0], cCol[1], cCol[2]);
+        rect(-4, -5, 8, 5, 1); 
+        
+        // 4 People per boat
+        var pX = [-7, -3, 3, 7]; 
+        for (var p = 0; p < pX.length; p++) {
+            var px = pX[p];
+            var py = -3; 
+            var globalIdx = i * 4 + p;
+            var jump = 0;
+            
+            // CELEBRATION LOGIC
+            if (hasLaunched && !isExploding) {
+                jump = max(0, sin(frameCount * 0.45 + globalIdx * 2.3)) * 4.5;
+                py -= jump;
+
+                if (globalIdx % 4 === 0) {
+                    var fwTimer = (frameCount * 1.5 + globalIdx * 30) % 150;
+                    var fwY = py - 45; 
+                    
+                    if (fwTimer < 50) {
+                        var currentY = map(fwTimer, 0, 50, py, fwY);
+                        fill(255, 200, 100);
+                        circle(px, currentY, 1.5 / zoom); 
+                        
+                        stroke(255, 150, 50, 150);
+                        strokeWeight(1.0 / zoom);
+                        line(px, currentY, px, currentY + 3);
+                        noStroke();
+                    } else if (fwTimer < 140) {
+                        var popRadius = (fwTimer - 50) * 0.8;
+                        var fwAlpha = map(fwTimer, 80, 140, 255, 0);
+                        var fCol = shirtColors[(globalIdx + 2) % shirtColors.length]; 
+                        
+                        stroke(fCol[0], fCol[1], fCol[2], fwAlpha);
+                        strokeWeight(1.5 / zoom); 
+                        for (var f = 0; f < 8; f++) {
+                            var a = (f / 8) * TWO_PI + (frameCount * 0.02); 
+                            var r1 = popRadius * 0.3;
+                            var r2 = popRadius;
+                            line(px + cos(a)*r1, fwY + sin(a)*r1, px + cos(a)*r2, fwY + sin(a)*r2);
+                        }
+                        noStroke();
+                    }
+                }
+
+                if (jump > 2.0 && random() > 0.3) {
+                    for(var c=0; c<3; c++) { 
+                        var cx = px + random(-10, 10);
+                        var cy = py - random(4, 25);
+                        var confCol = shirtColors[floor(random(shirtColors.length))];
+                        if (random() > 0.5) fill(255, 240, 180); 
+                        else fill(confCol[0], confCol[1], confCol[2]);
+                        noStroke();
+                        circle(cx, cy, 1.5 / zoom);
+                    }
+                }
+            } 
+            // SADNESS LOGIC
+            else if (isExploding) {
+                py += 1.5; 
+            }
+            
+            // Draw People
+            var sTone = skinTones[globalIdx % skinTones.length];
+            fill(sTone[0], sTone[1], sTone[2]);
+            noStroke();
+            circle(px, py - 3, 2.5); 
+            
+            var shCol = shirtColors[globalIdx % shirtColors.length];
+            stroke(shCol[0], shCol[1], shCol[2]);
+            strokeWeight(1.8 / zoom); 
+            line(px, py - 2, px, py + 1.5); 
+            
+            // Arms
+            strokeWeight(1.0 / zoom);
+            if (hasLaunched && !isExploding) {
+                var wave = sin(frameCount * 0.7 + globalIdx) * 2;
+                line(px, py - 1, px - 2.5, py - 4 + wave); 
+                line(px, py - 1, px + 2.5, py - 4 - wave); 
+            } else if (isExploding) {
+                line(px, py - 1, px - 1.5, py + 2.5); 
+                line(px, py - 1, px + 1.5, py + 2.5); 
+            } else {
+                line(px, py - 1, px - 1.5, py + 1); 
+                line(px, py - 1, px + 1.5, py + 1); 
+            }
+            noStroke();
+        }
+        pop();
+    }
     pop();
 }
 
@@ -468,7 +607,7 @@ function drawTrajectory() {
     var moonPeriX = px, moonPeriY = py;
 
     push();
-    noStroke(); // Ensure we are drawing dots with fill, no lines
+    noStroke(); 
 
     for (var i = 0; i < STEPS; i++) {
         simMoonAngle += MOON_ANGULAR_VEL * SIM_DT;
@@ -515,7 +654,6 @@ function drawTrajectory() {
         var moonDist = sqrt(pow(simMoonX - px, 2) + pow(simMoonY - py, 2));
         if (moonDist < minMoonDist) { minMoonDist = moonDist; moonPeriX = px; moonPeriY = py; }
 
-        // DRAW DOTS: Draw a circle every 4 physics steps to form a dense dotted line
         if (i % 4 === 0) {
             var t = i / STEPS;
             var mFactor = constrain(map(moonDist, MOON_SOI, body[1].size, 0, 1), 0, 1);
@@ -577,16 +715,32 @@ function triggerDebrisImpact(x, y, hitBody) {
     var nx = dx / dist;
     var ny = dy / dist;
 
-    for (var i = 0; i < 20; i++) { 
-        var speed = random(0.5, 2.5);
-        var spread = random(-1.0, 1.0);
-        var vx = nx * speed + spread * 0.8;
-        var vy = ny * speed + spread * 0.8;
+    massiveExplosions.push({ x: x, y: y, frame: 0 });
+
+    for (var i = 0; i < 300; i++) { 
+        var type = random() < 0.5 ? 'fire' : (random() < 0.6 ? 'spark' : 'debris');
+        var speed = random(2.0, 15.0);
+        var spread = random(-3.0, 3.0);
+        var vx = nx * speed + spread;
+        var vy = ny * speed + spread;
+        
+        var life, col, size;
+        if (type === 'fire') {
+            life = random(30, 80);
+            col = color(random(200, 255), random(50, 150), 0, 240);
+            size = random(10, 35); 
+        } else if (type === 'spark') {
+            life = random(50, 120);
+            col = color(255, random(200, 255), random(100, 200), 255);
+            size = random(3, 8); 
+        } else {
+            life = random(60, 150);
+            col = color(random(140, 200), random(130, 180), random(120, 160), 220);
+            size = random(4, 12); 
+        }
         explosionParticles.push({ 
             x: x, y: y, vx: vx, vy: vy, 
-            life: random(20, 40), maxLife: 40, 
-            col: color(255, random(100, 200), 50, 200), 
-            size: random(2, 6), type: 'debris' 
+            life: life, maxLife: life, col: col, size: size, type: type 
         });
     }
 }
@@ -601,6 +755,29 @@ function drawRocket(currentSysZoom) {
     
     var rScale = map(zoom, 2.0, currentSysZoom, 1.0, 2.5, true); 
     scale(rScale);
+
+    if (orbitAchieved && getPrimaryBodyIdx() === 0 && postOrbitTimer < 1300) {
+        var indicatorFade = map(zoom, currentSysZoom * 2.5, currentSysZoom, 0, 1, true);
+        var timeFade = map(postOrbitTimer, 650, 800, 1, 0, true);
+        var finalAlphaMult = indicatorFade * timeFade;
+        
+        if (finalAlphaMult > 0.01) {
+            var maxScreenRadius = 35 / (zoom * rScale); 
+            var pulse1 = (frameCount * 1.0) % maxScreenRadius;
+            var pulse2 = (frameCount * 1.0 + maxScreenRadius / 2) % maxScreenRadius;
+            
+            noFill();
+            strokeWeight(1.2 / (zoom * rScale)); 
+            
+            stroke(70, 255, 120, map(pulse1, 0, maxScreenRadius, 110 * finalAlphaMult, 0));
+            circle(0, -10, pulse1 * 2);
+            
+            stroke(70, 255, 120, map(pulse2, 0, maxScreenRadius, 110 * finalAlphaMult, 0));
+            circle(0, -10, pulse2 * 2);
+            
+            noStroke();
+        }
+    }
 
     if (thrustFwd) {
         var len = random(18, 35) * (0.2 + 0.8 * throttle);
@@ -778,7 +955,6 @@ function drawHUD(info) {
     fill(dragColor);
     rect(bx + 38, py + 189, (bw - 38) * currentAtmoDrag, 10, 3);
 
-    // -- CHRIS HADFIELD DYNAMIC QUOTES --
     var quote = "";
     if (!hasLaunched) {
         quote = "\"To get to space, you have to be willing to\nride a controlled explosion.\"";
@@ -920,28 +1096,28 @@ function triggerExplosion(x, y, hitBody) {
     var nx = dx / dist;
     var ny = dy / dist;
 
-    for (var i = 0; i < 60; i++) {
-        var type = random() < 0.4 ? 'fire' : (random() < 0.5 ? 'spark' : 'debris');
-        var speed = random(1.0, 4.0);
-        var spread = random(-1.0, 1.0);
-        var vx = nx * speed + spread * 0.8;
-        var vy = ny * speed + spread * 0.8;
-        vx += rocketVX * 0.4;
-        vy += rocketVY * 0.4;
+    for (var i = 0; i < 500; i++) {
+        var type = random() < 0.5 ? 'fire' : (random() < 0.6 ? 'spark' : 'debris');
+        var speed = random(2.0, 18.0);
+        var spread = random(-3.0, 3.0);
+        var vx = nx * speed + spread;
+        var vy = ny * speed + spread;
+        vx += rocketVX * 0.6;
+        vy += rocketVY * 0.6;
 
         var life, col, size;
         if (type === 'fire') {
-            life = random(25, 55);
+            life = random(30, 80);
             col = color(random(200, 255), random(50, 150), 0, 240);
-            size = random(4, 12);
+            size = random(10, 40); 
         } else if (type === 'spark') {
-            life = random(40, 80);
+            life = random(50, 120);
             col = color(255, random(200, 255), random(100, 200), 255);
-            size = random(1.5, 3.5);
+            size = random(3, 8); 
         } else {
-            life = random(50, 100);
+            life = random(60, 150);
             col = color(random(140, 200), random(130, 180), random(120, 160), 220);
-            size = random(2, 6);
+            size = random(4, 15); 
         }
         explosionParticles.push({ x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life, col: col, size: size, type: type });
     }
@@ -950,21 +1126,47 @@ function triggerExplosion(x, y, hitBody) {
 function updateAndDrawExplosion() {
     if (isExploding) explosionFrame++;
 
-    if (isExploding && explosionFrame < 30) {
-        var ringR = explosionFrame * 6;
-        var ringAlpha = map(explosionFrame, 0, 30, 200, 0);
+    if (isExploding && explosionFrame < 60) {
+        var ringR = explosionFrame * 25; 
+        var ringAlpha = map(explosionFrame, 0, 60, 255, 0);
         noFill();
         stroke(255, 200, 80, ringAlpha);
-        strokeWeight(map(explosionFrame, 0, 30, 4 / zoom, 1 / zoom));
+        strokeWeight(map(explosionFrame, 0, 60, 25 / zoom, 2 / zoom));
         circle(explosionX, explosionY, ringR * 2);
         noStroke();
     }
 
-    if (isExploding && explosionFrame < 8) {
-        var flashA = map(explosionFrame, 0, 8, 200, 0);
+    if (isExploding && explosionFrame < 15) {
+        var flashA = map(explosionFrame, 0, 15, 255, 0);
         noStroke();
         fill(255, 240, 180, flashA);
-        circle(explosionX, explosionY, 100 / zoom);
+        circle(explosionX, explosionY, 800 / zoom); 
+    }
+
+    for (var e = massiveExplosions.length - 1; e >= 0; e--) {
+        var exp = massiveExplosions[e];
+        exp.frame++;
+        
+        if (exp.frame < 60) {
+            var ringR = exp.frame * 20; 
+            var ringAlpha = map(exp.frame, 0, 60, 255, 0);
+            noFill();
+            stroke(255, 200, 80, ringAlpha);
+            strokeWeight(map(exp.frame, 0, 60, 20 / zoom, 2 / zoom));
+            circle(exp.x, exp.y, ringR * 2);
+            noStroke();
+        }
+
+        if (exp.frame < 12) {
+            var flashA = map(exp.frame, 0, 12, 255, 0);
+            noStroke();
+            fill(255, 240, 180, flashA);
+            circle(exp.x, exp.y, 600 / zoom); 
+        }
+
+        if (exp.frame > 60) {
+            massiveExplosions.splice(e, 1);
+        }
     }
 
     noStroke();
@@ -994,7 +1196,7 @@ function updateAndDrawExplosion() {
         circle(p.x, p.y, sz);
     }
 
-    if (isExploding && alive === 0 && explosionFrame > 30) {
+    if (isExploding && alive === 0 && explosionFrame > 300) {
         isExploding = false;
         resetRocket();
     }
@@ -1056,18 +1258,17 @@ function draw() {
                     targetZoom = lerp(1.2, currentSysZoom * 1.05, zoomOut);
                 }
             } else {
-                // Calculate a zoom level that perfectly frames the Earth (size 2000) 
-                // + Atmosphere (550 on each side) + some visual padding
-                var earthFitZoom = min(width, height) / 5000; 
+                var earthFitZoom = min(width, height) / 4700; 
                 
-                // Transition starts at 50km and fully completes by 150km
-                var camBlend = map(altitude, 50, 175, 0, 0.5, true); 
+                var camBlend = map(altitude, 15, 30, 0, 0.1, true);
+                camBlend = map(altitude, 30, 50, 0, 0.2, true);
+                camBlend = map(altitude, 50, 75, 0, 0.3, true);
+                camBlend = map(altitude, 75, 100, 0, 0.4, true);
+                camBlend = map(altitude, 100, 175, 0, 0.5, true); 
                 
-                // Shift focus from the rocket (0) to the center of the Earth (1)
                 targetCamX = lerp(rocketX, body[0].px, camBlend);
                 targetCamY = lerp(rocketY, body[0].py, camBlend);
                 
-                // Zoom out from close-up (2.0) to full Earth view
                 targetZoom = map(altitude, 50, 175, 2.0, earthFitZoom, true);
             }
         }
