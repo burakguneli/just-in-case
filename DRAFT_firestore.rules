@@ -1,0 +1,402 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidDate(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalDate(d) {
+      return d is string && d.size() <= 10 && d.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    }
+
+    function isValidColor(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isLeagueMember(leagueId) {
+      return isVerified() && exists(/databases/$(database)/documents/leagues/$(leagueId)/members/$(request.auth.uid));
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'callsign', 'avatarColor', 'streak', 'bestStreak',
+          'totalScore', 'flightsCompleted', 'lastMissionDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'callsign', 'avatarColor', 'streak', 'bestStreak',
+          'totalScore', 'flightsCompleted', 'lastMissionDate', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24
+        && isValidColor(data.avatarColor)
+        && data.streak is number && data.streak >= 0 && data.streak <= 10000
+        && data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 10000
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.flightsCompleted is number && data.flightsCompleted >= 0 && data.flightsCompleted <= 100000
+        && isValidOptionalDate(data.lastMissionDate)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll(['userId', 'leagueId', 'leagueName', 'code', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['userId', 'leagueId', 'leagueName', 'code', 'role', 'joinedAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.leagueId)
+        && data.leagueName is string && data.leagueName.size() >= 2 && data.leagueName.size() <= 40
+        && isValidCode(data.code)
+        && data.role in ['owner', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidLeagueCode(data) {
+      return data.keys().hasAll(['code', 'leagueId', 'leagueName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['code', 'leagueId', 'leagueName', 'ownerId', 'createdAt'])
+        && isValidCode(data.code)
+        && isValidId(data.leagueId)
+        && data.leagueName is string && data.leagueName.size() >= 2 && data.leagueName.size() <= 40
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeague(data) {
+      return data.keys().hasAll(['leagueId', 'name', 'description', 'code', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['leagueId', 'name', 'description', 'code', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.leagueId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 40
+        && data.description is string && data.description.size() <= 140
+        && isValidCode(data.code)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeagueMember(data) {
+      return data.keys().hasAll([
+          'userId', 'leagueId', 'callsign', 'avatarColor', 'role',
+          'totalScore', 'bestDailyScore', 'flightsCount', 'streak',
+          'lastMissionDate', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'leagueId', 'callsign', 'avatarColor', 'role',
+          'totalScore', 'bestDailyScore', 'flightsCount', 'streak',
+          'lastMissionDate', 'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.leagueId)
+        && data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24
+        && isValidColor(data.avatarColor)
+        && data.role in ['owner', 'member']
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100000000
+        && data.bestDailyScore is number && data.bestDailyScore >= 0 && data.bestDailyScore <= 1000
+        && data.flightsCount is number && data.flightsCount >= 0 && data.flightsCount <= 100000
+        && data.streak is number && data.streak >= 0 && data.streak <= 10000
+        && isValidOptionalDate(data.lastMissionDate)
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFlightRecord(data) {
+      return data.keys().hasAll([
+          'userId', 'leagueId', 'isPublic', 'missionDate', 'missionNumber', 'missionTitle',
+          'callsign', 'avatarColor', 'score', 'attemptNumber', 'fuelRemainingPct',
+          'maxAltitudeKm', 'minMoonDistKm', 'reachedOrbit', 'reachedMoonSoi',
+          'landedMoon', 'splashedDown', 'boatsSafe', 'outcome', 'ghostCoords',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'leagueId', 'isPublic', 'missionDate', 'missionNumber', 'missionTitle',
+          'callsign', 'avatarColor', 'score', 'attemptNumber', 'fuelRemainingPct',
+          'maxAltitudeKm', 'minMoonDistKm', 'reachedOrbit', 'reachedMoonSoi',
+          'landedMoon', 'splashedDown', 'boatsSafe', 'outcome', 'ghostCoords',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.leagueId is string && data.leagueId.size() <= 128 && data.leagueId.matches('^(|[a-zA-Z0-9_\\-]+)$')
+        && data.isPublic is bool
+        && isValidDate(data.missionDate)
+        && data.missionNumber is number && data.missionNumber >= 1 && data.missionNumber <= 100000
+        && data.missionTitle is string && data.missionTitle.size() >= 2 && data.missionTitle.size() <= 64
+        && data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 24
+        && isValidColor(data.avatarColor)
+        && data.score is number && data.score >= 0 && data.score <= 1000
+        && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 3
+        && data.fuelRemainingPct is number && data.fuelRemainingPct >= 0 && data.fuelRemainingPct <= 100
+        && data.maxAltitudeKm is number && data.maxAltitudeKm >= 0 && data.maxAltitudeKm <= 500000
+        && data.minMoonDistKm is number && data.minMoonDistKm >= 0 && data.minMoonDistKm <= 500000
+        && data.reachedOrbit is bool
+        && data.reachedMoonSoi is bool
+        && data.landedMoon is bool
+        && data.splashedDown is bool
+        && data.boatsSafe is number && data.boatsSafe >= 0 && data.boatsSafe <= 9
+        && data.outcome in ['COMPLETE', 'PARTIAL', 'CRASHED']
+        && data.ghostCoords is list
+        && data.ghostCoords.size() <= 160
+        && (data.ghostCoords.size() == 0 || data.ghostCoords[0] is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Users (Owner-Only, No PII) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update callsign / avatar color
+          incoming().diff(existing()).affectedKeys().hasOnly(['callsign', 'avatarColor', 'updatedAt']) ||
+          // Action: Record daily mission stats
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'streak', 'bestStreak', 'totalScore', 'flightsCompleted', 'lastMissionDate', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // Owner-only membership index
+      match /memberships/{leagueId} {
+        allow get: if isValidId(userId) && isValidId(leagueId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == userId;
+        allow create: if isValidId(userId)
+          && isValidId(leagueId)
+          && isOwner(userId)
+          && isValidUserMembership(incoming())
+          && incoming().userId == userId
+          && incoming().leagueId == leagueId
+          && incoming().joinedAt == request.time
+          && existsAfter(/databases/$(database)/documents/leagues/$(leagueId)/members/$(userId))
+          && incoming().role == getAfter(/databases/$(database)/documents/leagues/$(leagueId)/members/$(userId)).data.role;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(leagueId) && isOwner(userId);
+      }
+
+      // Owner-only personal daily flight history
+      match /flights/{flightId} {
+        allow get: if isValidId(userId) && isValidId(flightId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == userId;
+        allow create: if isValidId(userId)
+          && isValidId(flightId)
+          && isOwner(userId)
+          && isValidFlightRecord(incoming())
+          && incoming().userId == userId
+          && incoming().leagueId == ''
+          && incoming().isPublic == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(flightId)
+          && isOwner(userId)
+          && isValidFlightRecord(incoming())
+          && incoming().userId == existing().userId
+          && incoming().missionDate == existing().missionDate
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().attemptNumber >= existing().attemptNumber
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'callsign', 'avatarColor', 'score', 'attemptNumber', 'fuelRemainingPct',
+            'maxAltitudeKm', 'minMoonDistKm', 'reachedOrbit', 'reachedMoonSoi',
+            'landedMoon', 'splashedDown', 'boatsSafe', 'outcome', 'ghostCoords', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // ---- Invite Code Resolver (Single-Doc Get Only; No List Scraping) ----
+    match /leagueCodes/{code} {
+      allow get: if isVerified() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidCode(code)
+        && isValidLeagueCode(incoming())
+        && incoming().code == code
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/leagues/$(incoming().leagueId));
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---- Private Friend Leagues (Squadrons) ----
+    match /leagues/{leagueId} {
+      allow get: if isValidId(leagueId) && isLeagueMember(leagueId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(leagueId)
+        && isValidLeague(incoming())
+        && incoming().leagueId == leagueId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/leagueCodes/$(incoming().code))
+        && existsAfter(/databases/$(database)/documents/leagues/$(leagueId)/members/$(request.auth.uid));
+      allow update: if isValidId(leagueId)
+        && isVerified()
+        && isValidLeague(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().leagueId == existing().leagueId
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'updatedAt']);
+      allow delete: if false;
+
+      // League Members (Master Gate)
+      match /members/{memberId} {
+        allow get: if isValidId(leagueId) && isValidId(memberId) && isLeagueMember(leagueId);
+        allow list: if isLeagueMember(leagueId) && resource.data.leagueId == leagueId;
+        allow create: if isVerified()
+          && isValidId(leagueId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidLeagueMember(incoming())
+          && incoming().leagueId == leagueId
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/memberships/$(leagueId))
+          && (
+            (incoming().role == 'owner'
+              && existsAfter(/databases/$(database)/documents/leagues/$(leagueId))
+              && getAfter(/databases/$(database)/documents/leagues/$(leagueId)).data.ownerId == request.auth.uid) ||
+            (incoming().role == 'member'
+              && exists(/databases/$(database)/documents/leagues/$(leagueId)))
+          );
+        allow update: if isValidId(leagueId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && isValidLeagueMember(incoming())
+          && isLeagueMember(leagueId)
+          && incoming().userId == existing().userId
+          && incoming().leagueId == existing().leagueId
+          && incoming().role == existing().role
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'callsign', 'avatarColor', 'totalScore', 'bestDailyScore',
+            'flightsCount', 'streak', 'lastMissionDate', 'updatedAt'
+          ]);
+        allow delete: if isValidId(leagueId)
+          && isValidId(memberId)
+          && isOwner(memberId)
+          && existing().role == 'member';
+      }
+
+      // League Daily Flights & Ghost Trajectories (Master Gate)
+      match /flights/{flightId} {
+        allow get: if isValidId(leagueId) && isValidId(flightId) && isLeagueMember(leagueId);
+        allow list: if isLeagueMember(leagueId) && resource.data.leagueId == leagueId;
+        allow create: if isVerified()
+          && isValidId(leagueId)
+          && isValidId(flightId)
+          && isValidFlightRecord(incoming())
+          && incoming().leagueId == leagueId
+          && incoming().isPublic == false
+          && flightId == incoming().missionDate + '_' + request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isLeagueMember(leagueId);
+        allow update: if isVerified()
+          && isValidId(leagueId)
+          && isValidId(flightId)
+          && isValidFlightRecord(incoming())
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().leagueId == existing().leagueId
+          && incoming().missionDate == existing().missionDate
+          && incoming().isPublic == false
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().attemptNumber >= existing().attemptNumber
+          && isLeagueMember(leagueId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'callsign', 'avatarColor', 'score', 'attemptNumber', 'fuelRemainingPct',
+            'maxAltitudeKm', 'minMoonDistKm', 'reachedOrbit', 'reachedMoonSoi',
+            'landedMoon', 'splashedDown', 'boatsSafe', 'outcome', 'ghostCoords', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // ---- Global Daily Leaderboard & Public Ghosts ----
+    match /dailyFlights/{flightId} {
+      allow get: if isSignedIn() && isValidId(flightId) && resource.data.isPublic == true;
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+      allow create: if isVerified()
+        && isValidId(flightId)
+        && isValidFlightRecord(incoming())
+        && incoming().leagueId == ''
+        && incoming().isPublic == true
+        && flightId == incoming().missionDate + '_' + request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(flightId)
+        && isValidFlightRecord(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().leagueId == ''
+        && incoming().isPublic == true
+        && incoming().missionDate == existing().missionDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().attemptNumber >= existing().attemptNumber
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign', 'avatarColor', 'score', 'attemptNumber', 'fuelRemainingPct',
+          'maxAltitudeKm', 'minMoonDistKm', 'reachedOrbit', 'reachedMoonSoi',
+          'landedMoon', 'splashedDown', 'boatsSafe', 'outcome', 'ghostCoords', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

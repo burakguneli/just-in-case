@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Pilot profile and cumulative orbital flight stats (no PII stored).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callsign": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "avatarColor": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "streak": { "type": "number" },
+        "bestStreak": { "type": "number" },
+        "totalScore": { "type": "number" },
+        "flightsCompleted": { "type": "number" },
+        "lastMissionDate": { "type": "string", "maxLength": 10, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "callsign",
+        "avatarColor",
+        "streak",
+        "bestStreak",
+        "totalScore",
+        "flightsCompleted",
+        "lastMissionDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Index document linking a pilot to a private league they belong to.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leagueName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9\\-]+$" },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "leagueId", "leagueName", "code", "role", "joinedAt"]
+    },
+    "LeagueCode": {
+      "title": "LeagueCode",
+      "description": "Direct lookup record mapping an invite code to a private league ID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9\\-]+$" },
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leagueName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "leagueId", "leagueName", "ownerId", "createdAt"]
+    },
+    "League": {
+      "title": "League",
+      "description": "A private friend squadron competing on daily orbital missions.",
+      "type": "object",
+      "properties": {
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 140 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leagueId", "name", "description", "code", "ownerId", "createdAt", "updatedAt"]
+    },
+    "LeagueMember": {
+      "title": "LeagueMember",
+      "description": "Membership record and cumulative league standing for a pilot inside a squadron.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leagueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callsign": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "avatarColor": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "totalScore": { "type": "number" },
+        "bestDailyScore": { "type": "number" },
+        "flightsCount": { "type": "number" },
+        "streak": { "type": "number" },
+        "lastMissionDate": { "type": "string", "maxLength": 10, "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "leagueId",
+        "callsign",
+        "avatarColor",
+        "role",
+        "totalScore",
+        "bestDailyScore",
+        "flightsCount",
+        "streak",
+        "lastMissionDate",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "FlightRecord": {
+      "title": "FlightRecord",
+      "description": "A submitted daily mission flight result including compact ghost trajectory coordinates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leagueId": { "type": "string", "maxLength": 128, "pattern": "^(|[a-zA-Z0-9_\\-]+)$" },
+        "isPublic": { "type": "boolean" },
+        "missionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "missionNumber": { "type": "number" },
+        "missionTitle": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "callsign": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "avatarColor": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "score": { "type": "number" },
+        "attemptNumber": { "type": "number" },
+        "fuelRemainingPct": { "type": "number" },
+        "maxAltitudeKm": { "type": "number" },
+        "minMoonDistKm": { "type": "number" },
+        "reachedOrbit": { "type": "boolean" },
+        "reachedMoonSoi": { "type": "boolean" },
+        "landedMoon": { "type": "boolean" },
+        "splashedDown": { "type": "boolean" },
+        "boatsSafe": { "type": "number" },
+        "outcome": { "type": "string", "enum": ["COMPLETE", "PARTIAL", "CRASHED"] },
+        "ghostCoords": { "type": "array" },
+        "eggDiscovered": { "type": "boolean" },
+        "cluesDecoded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "leagueId",
+        "isPublic",
+        "missionDate",
+        "missionNumber",
+        "missionTitle",
+        "callsign",
+        "avatarColor",
+        "score",
+        "attemptNumber",
+        "fuelRemainingPct",
+        "maxAltitudeKm",
+        "minMoonDistKm",
+        "reachedOrbit",
+        "reachedMoonSoi",
+        "landedMoon",
+        "splashedDown",
+        "boatsSafe",
+        "outcome",
+        "ghostCoords",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProgression": {
+      "title": "UserProgression",
+      "description": "Owner-only career contract completions, unlocked flight kit selection, Planet Passport stamps, Crew Codex encounters, Research Points, and deployed fuel stations/upgrades.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedContractIds": { "type": "array" },
+        "activeKitId": { "type": "string", "enum": ["STANDARD", "PRECISION_RCS", "ABLATIVE_SHIELD", "HIGH_ISP"] },
+        "passportJson": { "type": "array" },
+        "codexJson": { "type": "array" },
+        "totalAbortsSaved": { "type": "number" },
+        "researchPoints": { "type": "number" },
+        "totalResearchEarned": { "type": "number" },
+        "unlockedStationIds": { "type": "array" },
+        "unlockedTechIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "completedContractIds",
+        "activeKitId",
+        "passportJson",
+        "totalAbortsSaved",
+        "researchPoints",
+        "totalResearchEarned",
+        "unlockedStationIds",
+        "unlockedTechIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only pilot profile and cumulative stats."
+    },
+    "/users/{userId}/memberships/{leagueId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Owner-only index of private leagues joined by the pilot."
+    },
+    "/users/{userId}/flights/{flightId}": {
+      "schema": { "$ref": "#/entities/FlightRecord" },
+      "description": "Owner-only personal daily flight history."
+    },
+    "/users/{userId}/progression/{progressionId}": {
+      "schema": { "$ref": "#/entities/UserProgression" },
+      "description": "Owner-only career contracts, unlocked flight kits, and Planet Passport progression."
+    },
+    "/leagueCodes/{code}": {
+      "schema": { "$ref": "#/entities/LeagueCode" },
+      "description": "Single-document invite code resolver for joining a private league."
+    },
+    "/leagues/{leagueId}": {
+      "schema": { "$ref": "#/entities/League" },
+      "description": "Private squadron metadata readable only by its members."
+    },
+    "/leagues/{leagueId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/LeagueMember" },
+      "description": "Squadron membership and cumulative standing documents gated by membership."
+    },
+    "/leagues/{leagueId}/flights/{flightId}": {
+      "schema": { "$ref": "#/entities/FlightRecord" },
+      "description": "Daily mission submissions and ghost trajectories shared within a private squadron."
+    },
+    "/dailyFlights/{flightId}": {
+      "schema": { "$ref": "#/entities/FlightRecord" },
+      "description": "Public daily leaderboard flights and ghost paths for today's global challenge."
+    }
+  }
+}

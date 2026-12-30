@@ -1,0 +1,6 @@
+{
+  "name": "Just In Case — Orbital Flight & Daily Leagues",
+  "description": "A 2D orbital mechanics and lunar mission simulator inspired by Chris Hadfield, featuring daily seeded flight challenges, private friend leagues, and ghost trajectory replays.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
